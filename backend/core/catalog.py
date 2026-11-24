@@ -1,0 +1,172 @@
+"""Versioned, deterministic test catalog with a strict public/private boundary."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from hashlib import sha256
+from importlib import import_module
+import json
+from pathlib import Path
+from typing import Any
+
+DATASET_VERSION = "3.0"
+MODULES = (
+    ("reasoning", "R", 20),
+    ("programming", "P", 20),
+    ("debugging", "D", 15),
+    ("agentic", "A", 15),
+    ("long_context", "L", 15),
+    ("reliability", "F", 10),
+    ("instruction_following", "I", 5),
+)
+PUBLIC_FIELDS = ("id", "title", "category", "difficulty", "version", "seed", "prompt", "max_tokens", "timeout", "metadata")
+CATALOG_FIELDS = ("id", "title", "category", "difficulty", "version", "seed", "max_tokens", "timeout", "metadata")
+_JSON_OUTPUT_CATEGORIES = frozenset({"reasoning", "agentic", "long_context", "reliability", "instruction_following"})
+_MAX_JSON_RESPONSE_BYTES = 1_048_576
+_MAX_JSON_DEPTH = 250
+
+
+def _json_output_limit_violation(response: str) -> str | None:
+    """Reject model-controlled resource exhaustion before JSON graders run.
+
+    Count JSON brackets only outside quoted strings. An arbitrary user/model
+    response must never be able to turn the grader's JSON RecursionError into
+    a benchmark infrastructure failure and thereby evade an objectively bad
+    score. The 250-level limit is well above every legitimate NOEMA answer.
+    """
+    if len(response.encode("utf-8", errors="replace")) > _MAX_JSON_RESPONSE_BYTES:
+        return "Model JSON response exceeded size limit"
+    depth = 0
+    quoted = False
+    escaped = False
+    for char in response:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            depth += 1
+            if depth > _MAX_JSON_DEPTH:
+                return "Model JSON response exceeded nesting depth limit"
+        elif char in "]}" and depth > 0:
+            depth -= 1
+    return None
+
+
+@lru_cache(maxsize=12)
+def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
+    tests: list[dict[str, Any]] = []
+    for category, prefix, count in MODULES:
+        module = import_module(f"benchmark.{category}")
+        batch = module.generate(seed)
+        expected = [f"{prefix}{i:02d}" for i in range(1, count + 1)]
+        actual = [t["id"] for t in batch]
+        if actual != expected:
+            raise ValueError(f"{category}: expected {expected}, got {actual}")
+        for test in batch:
+            if test.get("category") != category:
+                raise ValueError(f"Incorrect category for {test['id']}")
+            if not isinstance(test.get("prompt"), str) or not test["prompt"].strip():
+                raise ValueError(f"Missing prompt for {test['id']}")
+            if not callable(getattr(module, "grade", None)) or not callable(getattr(module, "reference", None)):
+                raise ValueError(f"Missing oracle for {test['id']}")
+            if any(k not in test for k in PUBLIC_FIELDS):
+                raise ValueError(f"Incomplete metadata for {test['id']}")
+            if not all(isinstance(k, str) for k in test):
+                raise ValueError(f"Unexpected field type for {test['id']}")
+        tests.extend(batch)
+    if len(tests) != 100 or len({t["id"] for t in tests}) != 100:
+        raise ValueError("NOEMA dataset must have exactly 100 unique tests")
+    return tuple(tests)
+
+
+def public_case(case: dict[str, Any], include_prompt: bool = True) -> dict[str, Any]:
+    """Allowlist is intentional: new hidden oracle keys cannot accidentally leak."""
+    fields = PUBLIC_FIELDS if include_prompt else CATALOG_FIELDS
+    return {key: case[key] for key in fields if key in case}
+
+
+def catalog_hash(seed: int = 100) -> str:
+    payload = {"public_cases": [public_case(c) for c in generate_catalog(seed)],
+               "grader_source_sha256": source_hashes()}
+    return sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def source_hashes() -> dict[str, str]:
+    """Fingerprint executable oracles as well as prompts; a grader edit changes the dataset hash."""
+    result = {}
+    for category, _, _ in MODULES:
+        path = import_module(f"benchmark.{category}").__file__
+        if not path:
+            raise ValueError(f"Cannot fingerprint {category}")
+        with open(path, "rb") as file:
+            result[category] = sha256(file.read()).hexdigest()
+    sandbox_source = Path(__file__).resolve().parents[2] / "sandbox" / "runner.py"
+    if sandbox_source.is_file():
+        result["sandbox_runner"] = sha256(sandbox_source.read_bytes()).hexdigest()
+    for key, source in {
+        "catalog_assembly": Path(__file__),
+        "scoring_engine": Path(__file__).with_name("scoring.py"),
+        "execution_engine": Path(__file__).with_name("runner.py"),
+        "resource_serialization": Path(__file__).with_name("resource_lock.py"),
+    }.items():
+        result[key] = sha256(source.read_bytes()).hexdigest()
+    return result
+
+
+def test_by_id(test_id: str, seed: int = 100) -> dict[str, Any]:
+    for case in generate_catalog(seed):
+        if case["id"] == test_id:
+            return case
+    raise KeyError(f"Unknown test ID: {test_id}")
+
+
+def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
+    category = case["category"]
+    if category not in {c for c, _, _ in MODULES}:
+        return {"score": None, "status": "benchmark_error", "details": "Unknown category"}
+    if category in _JSON_OUTPUT_CATEGORIES and isinstance(response, str):
+        violation = _json_output_limit_violation(response)
+        if violation:
+            return {"score": 0.0, "status": "invalid", "details": violation}
+    try:
+        output = import_module(f"benchmark.{category}").grade(case, response)
+        score, status = output.get("score"), output.get("status", "graded")
+        # Invalid model output is an objectively evaluated failure. Preserve its
+        # distinct status while recording a zero (unlike unsupported/benchmark errors).
+        if status == "invalid" and score is None:
+            score = 0.0
+        if status in {"unsupported", "benchmark_error", "cancelled", "timeout"}:
+            score = None
+        if score is not None and (not isinstance(score, (int, float)) or not 0 <= score <= 1):
+            raise ValueError("Invalid grader score")
+        if status not in {"graded", "invalid", "unsupported", "benchmark_error", "cancelled", "timeout"}:
+            raise ValueError(f"Invalid grader status: {status}")
+        if status == "graded" and score is None:
+            raise ValueError("Graded result requires score")
+        return {"score": score, "status": status, "details": str(output.get("details", ""))}
+    except Exception as exc:
+        return {"score": None, "status": "benchmark_error", "details": f"{type(exc).__name__}: {exc}"}
+
+
+def reference_answer(case: dict[str, Any]) -> str:
+    return str(import_module(f"benchmark.{case['category']}").reference(case))
+
+
+def estimate_tokens(text: str) -> int:
+    """Conservative rough proxy; deliberately labelled estimate, never actual token count."""
+    return max(1, (len(text.encode("utf-8")) + 2) // 3)
+
+
+def category_from_suite(suite: str) -> str | None:
+    aliases = {"full": None, "all": None, "coding": "coding", "instruction": "instruction_following"}
+    if suite in aliases:
+        return aliases[suite]
+    if suite in {c for c, _, _ in MODULES}:
+        return suite
+    raise ValueError(f"Unknown suite: {suite}")

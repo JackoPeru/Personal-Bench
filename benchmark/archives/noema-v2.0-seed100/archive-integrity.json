@@ -1,0 +1,59 @@
+﻿{
+    "files":  [
+                  {
+                      "sha256":  "95dc66023f9df6f502801d1bc1d97d62f950ad9869c34c0786d5ed58630ec2f3",
+                      "path":  "benchmark\\reasoning.py"
+                  },
+                  {
+                      "sha256":  "e8049fffff26a34e3d3a7f029ad6e12d58590f808f3c8a7a21e2d3435a16107e",
+                      "path":  "benchmark\\programming.py"
+                  },
+                  {
+                      "sha256":  "04e7bf32d8b139248e847539973e885fea5daefb2a8761564c8ebcbe947147ca",
+                      "path":  "benchmark\\debugging.py"
+                  },
+                  {
+                      "sha256":  "435555b4f5b02f3e0e8af5865d0fd571eda08c9a90ce760cc80b46ff6144d574",
+                      "path":  "benchmark\\agentic.py"
+                  },
+                  {
+                      "sha256":  "6e6e74b56819e7b66099febd60fb0dce2f72b56ac684bdc29675bfd669b45a06",
+                      "path":  "benchmark\\long_context.py"
+                  },
+                  {
+                      "sha256":  "6cdce4ffedb003e79422ecb3049638f1e5dba2ceed3c693aad8cbaaec73128db",
+                      "path":  "benchmark\\reliability.py"
+                  },
+                  {
+                      "sha256":  "1198a7ee9377ca084d0609941a094c744cd00c2874b0eab8975bbafeecadf608",
+                      "path":  "benchmark\\instruction_following.py"
+                  },
+                  {
+                      "sha256":  "aadce7d59a4a36c1d52855cfe0e3dbdf90cf79a9e5492ed1c66c2c8ac89255e6",
+                      "path":  "benchmark\\manifest.json"
+                  },
+                  {
+                      "sha256":  "fc805e3d82d83458754acadd9af08ca2baf6bee2ae811cf153c07de6fb0704f8",
+                      "path":  "backend\\core\\catalog.py"
+                  },
+                  {
+                      "sha256":  "b87878fcb618f0fd3659e90a3e7585956e2a50ec0b1ce7a53dfaa3dff29c5ee2",
+                      "path":  "backend\\core\\runner.py"
+                  },
+                  {
+                      "sha256":  "9e10c89801a889359054755e532a0af012c60137e344158db72630d8521581e0",
+                      "path":  "backend\\core\\scoring.py"
+                  },
+                  {
+                      "sha256":  "91c28b7be3a8df8a8acb78f8102639afc2be74df781deb68000d14c140221f09",
+                      "path":  "backend\\core\\resource_lock.py"
+                  },
+                  {
+                      "sha256":  "8ea381bab2e333701710aa5ae1dbbf942ed3b474f91bfe96696e654a26b328f8",
+                      "path":  "sandbox\\runner.py"
+                  }
+              ],
+    "dataset_version":  "2.0",
+    "dataset_hash":  "084edc805d9dd22ce0dd2d00927a9019c99858903a9e7f6bb1069423d1306df3",
+    "archived_at":  "2026-11-23T19:04:22.0536518Z"
+}

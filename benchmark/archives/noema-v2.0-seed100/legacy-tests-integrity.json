@@ -1,0 +1,252 @@
+﻿[
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_agentic_hard_v2.py",
+        "sha256":  "9a3c8c560b4b8131bdddcb1861bc93420ba4601e23355f9f14811336b4b24560",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_agentic_hard_v2.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_debugging_hard_v2.py",
+        "sha256":  "196a00d62b67a78e62c52e9b89dc0017e7165fcefc12df68c1e09c43a1138547",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_debugging_hard_v2.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_instruction_following_hard_v2.py",
+        "sha256":  "1924354a4ff77a229e90092a7a86c8950a5c18d8fb03fd56e7c1ded00d4fc495",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_instruction_following_hard_v2.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_long_context_contract.py",
+        "sha256":  "49cdaf247442289c062a61497dae1ea8115f66c2aa6cc5c39029b09abec7ecfd",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_long_context_contract.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_long_context_hard_v2.py",
+        "sha256":  "a4b6f8b1670ffdeb536c985fa0423d79e6ab12f24bf48eb282d0e41cec7b3749",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_long_context_hard_v2.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_long_context_token_lengths.py",
+        "sha256":  "1087ab37171360310df6568eadeaee477bc634c644a067d68976a9334799a8e5",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_long_context_token_lengths.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_pd_oracles.py",
+        "sha256":  "79a0f360205d8ee25c5e0cd1eb88d20e3933cf29b5cccf1bcf1e952152fc22ad",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_pd_oracles.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_programming_hard_v2.py",
+        "sha256":  "00ddda042ea55e4048e2f7035d8b1f629f24056c79209625ccf575f9d8b0b297",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_programming_hard_v2.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_programming_shortcuts.py",
+        "sha256":  "4f4d7feb4d8d34defb0818279eaa0fbfb69116a0309d22ca1a70c1cebae6a46d",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_programming_shortcuts.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_reasoning_schema.py",
+        "sha256":  "7e9bc0284e691613d0e0739ccc3c9ba2a06b020f6d04771bed992526940aed67",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_reasoning_schema.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_reasoning_v13.py",
+        "sha256":  "ae38b13d6cc3fd4c570eb2350eb1dff03ded568377ae687d1551c5b73863af8c",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_reasoning_v13.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_reliability_grade.py",
+        "sha256":  "dcf20b826042d97490e99d2ec60656f807236aea3e0c72581f16956a68386793",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_reliability_grade.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\benchmark\\tests\\test_reliability_hard_v2.py",
+        "sha256":  "9ae0382a197b1505ab6e218089dd299d6a44ef22adf58dcd29d8f678e663f90c",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-benchmark-tests\\test_reliability_hard_v2.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_acceptance_edges.py",
+        "sha256":  "8a46798c07bc575fb37a7a2e8fc6f411fbf566adc4d00e098d22cf53dd74c07f",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_acceptance_edges.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_agentic_protocol.py",
+        "sha256":  "6bc12829b8a3f6fa6d79d11510bd15f5f174415afe96ba1ef25664712853b97d",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_agentic_protocol.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_api_contracts.py",
+        "sha256":  "16c6b81c727ac302faa0b9bd8ce8dddbe499ab51aacedf689c1ab9c998085fb8",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_api_contracts.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_api_import_isolation.py",
+        "sha256":  "3b53abe34dfe0d8550cb4320c3be0c8e66d9db7cec2ac9cfa6885c2c4bd59113",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_api_import_isolation.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_audit_provider_runtime_fixes.py",
+        "sha256":  "64be219c66cbc3bb4809acac3cf6c49093242252457a80e0e3691057b35ad71d",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_audit_provider_runtime_fixes.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_audit_scoring_fixes.py",
+        "sha256":  "e9cf7db9b167b89d743dbb1c0b0c1e99be485b3ca30cd7af9cc789cd403248fd",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_audit_scoring_fixes.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_audit_store_api_fixes.py",
+        "sha256":  "28b345de859cd0f5662860f197282792e1a689e273418aecd9fad0fbde37b53f",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_audit_store_api_fixes.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_cli.py",
+        "sha256":  "31576b13c5d42413120269fcb280239c451bf3ad60438fdad2d86c063bafc0c2",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_cli.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_cli_resume_run_options.py",
+        "sha256":  "df69017ba57d76bfafe4accdf1614d40f01bbcd45c8ce0b36e556487cb0e8c80",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_cli_resume_run_options.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_core.py",
+        "sha256":  "7ee54d488df4228a49724024330f09a4fb8e631e484984d6b39db1b8835f5b7c",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_core.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_coverage_reason_report.py",
+        "sha256":  "945945f98e9eb34570b3ec0f6d216f54f6209aa58660212c09214dee4500d5fa",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_coverage_reason_report.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_difficulty_v2_contract.py",
+        "sha256":  "e4e1e1d08952860e1e4094978bac4ca471721a2d854794abec433199c8eef722",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_difficulty_v2_contract.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_http_sse_text_tool_fallback.py",
+        "sha256":  "242dd69edde0c885169327243e61635c8e71ec590be1bbd18a35dab217bf98c4",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_http_sse_text_tool_fallback.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_long_context_preflight_margin.py",
+        "sha256":  "0db15747ae6b7adbc152483af8f2b20988c300361d1db416f07c0f2f787f30ee",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_long_context_preflight_margin.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_official_requires_terminal.py",
+        "sha256":  "8072d4e2835e0416459ff49f664a52b8308580a11ad3bc86a4fc0287c8b18468",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_official_requires_terminal.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_orphan_event_rejected.py",
+        "sha256":  "732d5337fe1aee0935fcd90e3840051ad75c453ace1fb2785eaa3b967ddf9a1e",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_orphan_event_rejected.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_performance_http.py",
+        "sha256":  "65bb2eeea6e7f56627ac640dcfe3643e7d3a8fb1f5b1467e5a4bc163b41b685d",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_performance_http.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_provider_extra.py",
+        "sha256":  "96d8985a529eff33043ef654496d0cdf378ae9824e81e4d6efb9f973dd288064",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_provider_extra.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_provider_http.py",
+        "sha256":  "6870ad460faa6e8132657cea0ddc2eec69450a3b14c34434bf3d0014a3218b7c",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_provider_http.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_provider_length_diagnostics.py",
+        "sha256":  "c718611b43722971f5327b6bc63a8ded3e1319f7ed1cf39999b3549a9ef725f1",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_provider_length_diagnostics.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_reporting_isolation.py",
+        "sha256":  "62e46c6ead660893a99a2ddc0ca58525a4dd1deb83574d47bafb601ce7526567",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_reporting_isolation.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_resource_lock_override.py",
+        "sha256":  "b8f3395d20b68a83637fe1baa2e39e7d8c60378c22cbd4f6562e21850a26bfe2",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_resource_lock_override.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_result_event_atomic.py",
+        "sha256":  "b46c69548d56d2d9e7ffd8dfa045ccb12e879a6d39156c2fae3e372c93a86478",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_result_event_atomic.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_result_event_cancel_race.py",
+        "sha256":  "50aeb828298a96b6bcbb47b61e04e6dfbe4b758ae99c5853dbcd6998128a4df1",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_result_event_cancel_race.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_resume_sigkill_integration.py",
+        "sha256":  "99b7bef5b4270dfdba10235797cea9c9526ba522b3e3ce76a1eeac8da09117ee",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_resume_sigkill_integration.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_runner_control_cas.py",
+        "sha256":  "6f7868c56de0a1d97b16719f509355612ecdab6c994245e36d11028f2be54f27",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_runner_control_cas.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_runner_finalization_lease.py",
+        "sha256":  "31580bed584ca70005e0afcec85db1494c4a2c9eff26185454480f2aa23cf0e9",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_runner_finalization_lease.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_runner_multiprocess.py",
+        "sha256":  "4d78f0034fb3977c0388e7e00ac0651c3df0ad6e518e5b40a548e7eb7c464a42",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_runner_multiprocess.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_runner_remote_controls.py",
+        "sha256":  "de95552b615dfc7b1cb505bb938a95fb34bde9e2d490e91a15f9c80de3f7de2c",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_runner_remote_controls.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_runner_text_fallback_budget.py",
+        "sha256":  "5e8c249ddc966ad2fb22f49de1ac27ec7f126480f5a7877f8952f8a270a2478b",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_runner_text_fallback_budget.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_run_control_store.py",
+        "sha256":  "9468ad578c5694d3007672ad12a5bc53e57999635109919a128ff78601065d1d",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_run_control_store.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_sandbox_preflight_provider.py",
+        "sha256":  "97f7983e5152ff35b20f1c9576a5f019eac2b4a52ec3bd5bbdbd4e6ddc38af31",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_sandbox_preflight_provider.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_second_audit_runtime_provenance.py",
+        "sha256":  "f9447a59e14ee026f727043ba350f3678ce1a9fc6faa736cd1ad2a2e3712f391",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_second_audit_runtime_provenance.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_second_audit_sandbox_runtime.py",
+        "sha256":  "a2c786326a2539cedaf085d3812f26434d617ec23f72b5563adf0ca19fc65d77",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_second_audit_sandbox_runtime.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_second_audit_scoring.py",
+        "sha256":  "6889e735aad9861e8a425717ba1f918433968cf59ab81c55527e1f3052bdfc0e",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_second_audit_scoring.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_second_audit_storage_api.py",
+        "sha256":  "e8dc6aa2309196947063262ea590a29e432bba1daa3526a649cc0e53506f6e33",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_second_audit_storage_api.py.v2snapshot"
+    },
+    {
+        "original":  "C:\\Users\\matte\\Desktop\\Saas\\benchmark\\tests\\test_store_control_cas.py",
+        "sha256":  "a6965eeefa2eef544e560911df12ed900bbd89e758103a263de9bdb2ce2776b1",
+        "archive":  "benchmark\\archives\\noema-v2.0-seed100\\legacy-suite-tests\\test_store_control_cas.py.v2snapshot"
+    }
+]

@@ -1,0 +1,29 @@
+{
+  "categories": {
+    "agentic": 15,
+    "debugging": 15,
+    "instruction_following": 5,
+    "long_context": 15,
+    "programming": 20,
+    "reasoning": 20,
+    "reliability": 10
+  },
+  "dataset_version": "1.2",
+  "default_seed": 100,
+  "grader_source_sha256": {
+    "agentic": "781400245efa8ac6e012bc6e1bcd7302d5a48786251f1d510bdf0e24ad606e7a",
+    "catalog_assembly": "cb2ac3e2c54cf92fc8e135b407cb0f287037d4a12c6868f7be1a462d36ca2584",
+    "debugging": "21f6b177c7b8a44712b0093622ef7c1268c802f4edcdb09f28173f6afc6299fa",
+    "execution_engine": "f14a0738cf51adc64c1e302eeb03f4b8e39d8fea0873000cb61cf9d0c6bc728e",
+    "instruction_following": "aca9c8f36c39265e7b0a3580118d08a87aec9066baa1765fdbd30eec8a59fddb",
+    "long_context": "7ca76042f856818ee2684bedf9c3e3c164c13c29c9369cd34cbb5471cf37a71c",
+    "programming": "6a56a3c443a6fa1e2f32bab91163baa0dd058ec73de99a0c84dbb5c97400163d",
+    "reasoning": "c61f45021040bef1f3e5b174d061c402b6f9959ccb82219f73cc030d40223d48",
+    "reliability": "91d5307d6742c148e25cc869d3ea8c7edc3c64967cba8713174f9b63cbe21e4f",
+    "resource_serialization": "3f6888fd0c3dc6c56b52bc5c2fe9e1ede727df5ceb1ebdc67d426cf6a409d3be",
+    "sandbox_runner": "8ea381bab2e333701710aa5ae1dbbf942ed3b474f91bfe96696e654a26b328f8",
+    "scoring_engine": "9e10c89801a889359054755e532a0af012c60137e344158db72630d8521581e0"
+  },
+  "name": "NOEMA-100",
+  "sha256": "ce16736a8a292a0ebc6b4f83cadbb13b81f0d5ba0c67c15beef6cf3b42bb66b2"
+}

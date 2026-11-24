@@ -1,0 +1,7 @@
+# Architettura
+
+`backend/api/app.py` espone FastAPI REST e SSE con schema OpenAPI. `backend/core/catalog.py` carica le categorie e filtra la parte pubblica. `backend/core/runner.py` gestisce coda seriale, cancellazione, sospensione tra prove, retry, riavvio/ripresa e salvataggio progressivo. `backend/providers/openai.py` implementa Chat Completions SSE e tool calling compatibile con server locali. `backend/core/scoring.py` calcola punteggi, copertura e comparabilità. `backend/metrics/performance.py` esegue prove concorrenti indipendenti. `backend/storage/db.py` centralizza lo storage SQLite. `backend/reporting.py` esporta JSON, CSV, HTML e PDF.
+
+`benchmark/` comprende sette moduli versionati. L'ID del test è stabile e le varianti dipendono dal seed. I verificatori sono locali e possono usare oracoli algoritmici, simulazioni o test di regressione in sandbox. `sandbox/runner.py` isola i programmi dei modelli in Docker. `frontend/` è una SPA React/TypeScript servita staticamente da FastAPI quando è presente `frontend/dist`.
+
+Il flusso di un run è: config modello → manifest immutabile → coda → preflight contesto → provider SSE → grader → riga SQLite univoca → evento SSE → riepilogo → export. L'API e la CLI condividono runner, storage, grading e scoring. Il tempo reale della dashboard deriva dagli eventi DB, che sopravvivono al riavvio. Il lease OS in `backend/core/resource_lock.py` impedisce sovrapposizioni fra benchmark di capacità e performance anche tra processi API/CLI appartenenti alla stessa installazione.

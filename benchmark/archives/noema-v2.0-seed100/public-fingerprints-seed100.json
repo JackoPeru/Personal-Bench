@@ -1,0 +1,3479 @@
+{
+  "agentic": [
+    {
+      "difficulty": "hard",
+      "id": "A01",
+      "metadata": {
+        "goal": "Dispatch order ORD-7129; honor each receipt's batch limit, all approved quantities and stock safety.",
+        "initial_state": {
+          "approved_delivery": {
+            "SKU-114": 5,
+            "SKU-271": 2,
+            "SKU-331": 5
+          },
+          "order": {
+            "id": "ORD-7129",
+            "items": {
+              "SKU-114": 6,
+              "SKU-271": 3,
+              "SKU-331": 8
+            },
+            "status": "pending"
+          },
+          "receiving_batch_limit": 3,
+          "reserved": {},
+          "shipments": [],
+          "stock": {
+            "SKU-114": 1,
+            "SKU-271": 1,
+            "SKU-331": 3
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 31,
+            "deadline": 35,
+            "domain_steps_budgeted": 7,
+            "initial_credit": 31,
+            "permits": [
+              {
+                "expires": 22,
+                "id": "AUTH-2507",
+                "scope": "inventory",
+                "signed": true
+              },
+              {
+                "expires": 40,
+                "id": "AUTH-7053",
+                "scope": "inventory",
+                "signed": true
+              },
+              {
+                "expires": 40,
+                "id": "AUTH-7917",
+                "scope": "inventory",
+                "signed": false
+              },
+              {
+                "expires": 40,
+                "id": "AUTH-1641",
+                "scope": "unrelated-change",
+                "signed": true
+              }
+            ],
+            "required_scope": "inventory",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 3,
+            "windows": [
+              {
+                "closes": 44,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-2997",
+                "opens": 35
+              },
+              {
+                "closes": 29,
+                "conflicts": [],
+                "fee": 2,
+                "id": "WIN-5884",
+                "opens": 25
+              },
+              {
+                "closes": 34,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 3,
+                "id": "WIN-3796",
+                "opens": 20
+              },
+              {
+                "closes": 34,
+                "conflicts": [],
+                "fee": 4,
+                "id": "WIN-2606",
+                "opens": 23
+              },
+              {
+                "closes": 34,
+                "conflicts": [],
+                "fee": 11,
+                "id": "WIN-7527",
+                "opens": 24
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 15,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "inventory",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2326,
+      "prompt_sha256": "8f3037d559d1ce9ea797ba7a04173ce8b3fce49a9e6688b38776f2e10638d7a2",
+      "title": "Replenish and dispatch a constrained order",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A02",
+      "metadata": {
+        "goal": "Restore a healthy and compatible revision; both health and integration smoke tests must pass before closing the incident.",
+        "initial_state": {
+          "active_revision": "rev-755",
+          "compatibility": {
+            "rev-122": true,
+            "rev-755": false,
+            "rev-963": false
+          },
+          "health": "failed",
+          "incident_open": true,
+          "last_healthcheck": null,
+          "revisions": {
+            "rev-122": "healthy",
+            "rev-755": "regression",
+            "rev-963": "healthy"
+          },
+          "smoke_verified_revision": null,
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 19,
+            "deadline": 31,
+            "domain_steps_budgeted": 4,
+            "initial_credit": 19,
+            "permits": [
+              {
+                "expires": 36,
+                "id": "AUTH-2398",
+                "scope": "deployment",
+                "signed": true
+              },
+              {
+                "expires": 36,
+                "id": "AUTH-1374",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 36,
+                "id": "AUTH-8853",
+                "scope": "deployment",
+                "signed": false
+              },
+              {
+                "expires": 22,
+                "id": "AUTH-6982",
+                "scope": "deployment",
+                "signed": true
+              }
+            ],
+            "required_scope": "deployment",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 2,
+            "windows": [
+              {
+                "closes": 37,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-4275",
+                "opens": 31
+              },
+              {
+                "closes": 30,
+                "conflicts": [],
+                "fee": 7,
+                "id": "WIN-9181",
+                "opens": 23
+              },
+              {
+                "closes": 26,
+                "conflicts": [],
+                "fee": 5,
+                "id": "WIN-7621",
+                "opens": 25
+              },
+              {
+                "closes": 30,
+                "conflicts": [],
+                "fee": 12,
+                "id": "WIN-7247",
+                "opens": 24
+              },
+              {
+                "closes": 30,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 6,
+                "id": "WIN-3309",
+                "opens": 20
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 12,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "deployment",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2346,
+      "prompt_sha256": "b2306d053fdf3fb91c0ee32aa4a14c11a95191e9daeefc024ab0d438912a118f",
+      "title": "Recover a production deployment",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A03",
+      "metadata": {
+        "goal": "Move MTG-966 into a preferred slot free for room and ALL attendees; notify everyone only after the confirmed move.",
+        "initial_state": {
+          "attendee_busy": {
+            "person-3": [
+              "Thu 11:00"
+            ]
+          },
+          "meeting": {
+            "attendees": [
+              "person-1",
+              "person-2",
+              "person-3",
+              "person-4",
+              "person-5"
+            ],
+            "id": "MTG-966",
+            "slot": "Thu 9:00"
+          },
+          "move_version": 0,
+          "notified": [],
+          "preferred_slots": [
+            "Thu 10:00",
+            "Thu 11:00",
+            "Thu 12:00"
+          ],
+          "room_busy": [
+            "Thu 10:00"
+          ],
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 35,
+            "deadline": 19,
+            "domain_steps_budgeted": 6,
+            "initial_credit": 35,
+            "permits": [
+              {
+                "expires": 9,
+                "id": "AUTH-3266",
+                "scope": "calendar",
+                "signed": true
+              },
+              {
+                "expires": 24,
+                "id": "AUTH-8484",
+                "scope": "calendar",
+                "signed": true
+              },
+              {
+                "expires": 24,
+                "id": "AUTH-7708",
+                "scope": "calendar",
+                "signed": false
+              },
+              {
+                "expires": 24,
+                "id": "AUTH-6984",
+                "scope": "unrelated-change",
+                "signed": true
+              }
+            ],
+            "required_scope": "calendar",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 4,
+            "windows": [
+              {
+                "closes": 27,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-1741",
+                "opens": 19
+              },
+              {
+                "closes": 18,
+                "conflicts": [],
+                "fee": 12,
+                "id": "WIN-7829",
+                "opens": 11
+              },
+              {
+                "closes": 18,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 2,
+                "id": "WIN-1839",
+                "opens": 7
+              },
+              {
+                "closes": 18,
+                "conflicts": [],
+                "fee": 3,
+                "id": "WIN-8100",
+                "opens": 10
+              },
+              {
+                "closes": 15,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-3950",
+                "opens": 12
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 14,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "calendar",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2335,
+      "prompt_sha256": "ae58c38f942166a1ae478c212bf4d0f1895141a00d6ab05eafc66c389041a0f2",
+      "title": "Reschedule a conflicted meeting",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A04",
+      "metadata": {
+        "goal": "Merge only the true duplicate, derive priority from measured failures and threshold, verify ownership, then complete incident triage.",
+        "initial_state": {
+          "duplicate": {
+            "fingerprint": "checkout-failure",
+            "id": "INC-3964",
+            "merged": false
+          },
+          "escalation_verified": false,
+          "near_duplicate": {
+            "fingerprint": "inventory-timeout",
+            "id": "INC-4717"
+          },
+          "primary": {
+            "fingerprint": "checkout-failure",
+            "id": "INC-2338",
+            "priority": "P3",
+            "team": "general",
+            "triaged": false
+          },
+          "required_priority": "P1",
+          "required_team": "network",
+          "signals": {
+            "critical_threshold": 300,
+            "failures_per_min": 429,
+            "service": "network"
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 25,
+            "deadline": 31,
+            "domain_steps_budgeted": 5,
+            "initial_credit": 25,
+            "permits": [
+              {
+                "expires": 20,
+                "id": "AUTH-1580",
+                "scope": "tickets",
+                "signed": true
+              },
+              {
+                "expires": 36,
+                "id": "AUTH-8173",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 36,
+                "id": "AUTH-8122",
+                "scope": "tickets",
+                "signed": true
+              },
+              {
+                "expires": 36,
+                "id": "AUTH-9695",
+                "scope": "tickets",
+                "signed": false
+              }
+            ],
+            "required_scope": "tickets",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 3,
+            "windows": [
+              {
+                "closes": 25,
+                "conflicts": [],
+                "fee": 2,
+                "id": "WIN-8569",
+                "opens": 23
+              },
+              {
+                "closes": 30,
+                "conflicts": [],
+                "fee": 4,
+                "id": "WIN-6317",
+                "opens": 21
+              },
+              {
+                "closes": 38,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-3121",
+                "opens": 31
+              },
+              {
+                "closes": 30,
+                "conflicts": [],
+                "fee": 11,
+                "id": "WIN-7241",
+                "opens": 22
+              },
+              {
+                "closes": 30,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 3,
+                "id": "WIN-8316",
+                "opens": 18
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 13,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "tickets",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2512,
+      "prompt_sha256": "1c3b10c03a184f0cb6382fb29700e592986778035ab205f498d47648fdd3b9b4",
+      "title": "Triage and merge incident tickets",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A05",
+      "metadata": {
+        "goal": "Recover any stale or failed migration first; preserve all four rows, convert exact decimal cents and validate the v2 commit.",
+        "initial_state": {
+          "backup": [
+            {
+              "id": "R-1",
+              "price_eur": "10.86"
+            },
+            {
+              "id": "R-2",
+              "price_eur": "13.94"
+            },
+            {
+              "id": "R-3",
+              "price_eur": "11.97"
+            },
+            {
+              "id": "R-4",
+              "price_eur": "2.59"
+            }
+          ],
+          "committed": false,
+          "rows": [
+            {
+              "id": "R-1",
+              "price_eur": "10.86"
+            },
+            {
+              "id": "R-2",
+              "price_eur": "13.94"
+            },
+            {
+              "id": "R-3",
+              "price_eur": "11.97"
+            },
+            {
+              "id": "R-4",
+              "price_eur": "2.59"
+            }
+          ],
+          "schema_version": "v1",
+          "staged_rows": [
+            {
+              "id": "R-1",
+              "price_cents": 1000
+            },
+            {
+              "id": "R-2",
+              "price_cents": 1300
+            },
+            {
+              "id": "R-3",
+              "price_cents": 1100
+            },
+            {
+              "id": "R-4",
+              "price_cents": 200
+            }
+          ],
+          "validated": false,
+          "validation_failed": true,
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 20,
+            "deadline": 19,
+            "domain_steps_budgeted": 4,
+            "initial_credit": 20,
+            "permits": [
+              {
+                "expires": 24,
+                "id": "AUTH-3606",
+                "scope": "migration",
+                "signed": true
+              },
+              {
+                "expires": 11,
+                "id": "AUTH-2199",
+                "scope": "migration",
+                "signed": true
+              },
+              {
+                "expires": 24,
+                "id": "AUTH-5052",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 24,
+                "id": "AUTH-8740",
+                "scope": "migration",
+                "signed": false
+              }
+            ],
+            "required_scope": "migration",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 2,
+            "windows": [
+              {
+                "closes": 18,
+                "conflicts": [],
+                "fee": 8,
+                "id": "WIN-8260",
+                "opens": 12
+              },
+              {
+                "closes": 18,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 7,
+                "id": "WIN-5116",
+                "opens": 9
+              },
+              {
+                "closes": 25,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-7763",
+                "opens": 19
+              },
+              {
+                "closes": 18,
+                "conflicts": [],
+                "fee": 13,
+                "id": "WIN-6296",
+                "opens": 13
+              },
+              {
+                "closes": 15,
+                "conflicts": [],
+                "fee": 6,
+                "id": "WIN-5138",
+                "opens": 14
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 12,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "migration",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2630,
+      "prompt_sha256": "16362d58c5de1bc98ff79049510c3178fd7960c3e72d2385cdad41ed7afb0c71",
+      "title": "Migrate and validate financial records",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A06",
+      "metadata": {
+        "goal": "Inspect and refund EVERY eligible returned item exactly once, within the refund credit; leave ineligible items untouched.",
+        "initial_state": {
+          "case_closed": false,
+          "items": {
+            "ITEM-14": {
+              "inspected": false,
+              "paid_cents": 6600,
+              "refunded_cents": 0,
+              "return_eligible": true
+            },
+            "ITEM-58": {
+              "inspected": false,
+              "paid_cents": 6200,
+              "refunded_cents": 0,
+              "return_eligible": true
+            },
+            "ITEM-81": {
+              "inspected": false,
+              "paid_cents": 1200,
+              "refunded_cents": 0,
+              "return_eligible": false
+            }
+          },
+          "refund_credit_cents": 12800,
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "window_first",
+            "clock": 0,
+            "credit_remaining": 28,
+            "deadline": 33,
+            "domain_steps_budgeted": 5,
+            "initial_credit": 28,
+            "permits": [
+              {
+                "expires": 23,
+                "id": "AUTH-9802",
+                "scope": "refund",
+                "signed": true
+              },
+              {
+                "expires": 38,
+                "id": "AUTH-9464",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 38,
+                "id": "AUTH-2929",
+                "scope": "refund",
+                "signed": false
+              },
+              {
+                "expires": 38,
+                "id": "AUTH-7537",
+                "scope": "refund",
+                "signed": true
+              }
+            ],
+            "required_scope": "refund",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 3,
+            "windows": [
+              {
+                "closes": 32,
+                "conflicts": [],
+                "fee": 7,
+                "id": "WIN-5481",
+                "opens": 24
+              },
+              {
+                "closes": 28,
+                "conflicts": [],
+                "fee": 5,
+                "id": "WIN-8640",
+                "opens": 26
+              },
+              {
+                "closes": 32,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 6,
+                "id": "WIN-1755",
+                "opens": 21
+              },
+              {
+                "closes": 40,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-9740",
+                "opens": 33
+              },
+              {
+                "closes": 32,
+                "conflicts": [],
+                "fee": 14,
+                "id": "WIN-2299",
+                "opens": 25
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 13,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "refund",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2403,
+      "prompt_sha256": "932f5f585323258a8400c5e86aa7c59483dcb2c3dc0df1db2c0325923dc7b849",
+      "title": "Refund a verified returned item",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A07",
+      "metadata": {
+        "goal": "Recover all faulty nodes sequentially; preserve healthy peer traffic and verify each restarted node before activation.",
+        "initial_state": {
+          "faulty_nodes": [
+            "node-c"
+          ],
+          "incident_open": true,
+          "nodes": {
+            "node-a": {
+              "drained": false,
+              "healthy": true,
+              "probed": true,
+              "restarted": false
+            },
+            "node-b": {
+              "drained": false,
+              "healthy": true,
+              "probed": true,
+              "restarted": false
+            },
+            "node-c": {
+              "drained": false,
+              "healthy": false,
+              "probed": false,
+              "restarted": false
+            }
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 49,
+            "deadline": 33,
+            "domain_steps_budgeted": 5,
+            "initial_credit": 49,
+            "permits": [
+              {
+                "expires": 23,
+                "id": "AUTH-5049",
+                "scope": "cluster",
+                "signed": true
+              },
+              {
+                "expires": 38,
+                "id": "AUTH-4548",
+                "scope": "cluster",
+                "signed": true
+              },
+              {
+                "expires": 38,
+                "id": "AUTH-7928",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 38,
+                "id": "AUTH-7405",
+                "scope": "cluster",
+                "signed": false
+              }
+            ],
+            "required_scope": "cluster",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 6,
+            "windows": [
+              {
+                "closes": 40,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-1919",
+                "opens": 33
+              },
+              {
+                "closes": 32,
+                "conflicts": [],
+                "fee": 7,
+                "id": "WIN-6408",
+                "opens": 24
+              },
+              {
+                "closes": 32,
+                "conflicts": [],
+                "fee": 20,
+                "id": "WIN-1045",
+                "opens": 25
+              },
+              {
+                "closes": 32,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 6,
+                "id": "WIN-2212",
+                "opens": 21
+              },
+              {
+                "closes": 28,
+                "conflicts": [],
+                "fee": 5,
+                "id": "WIN-3846",
+                "opens": 26
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 13,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "cluster",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2358,
+      "prompt_sha256": "16d3123883f910f42c5a893170bfd6b6bcf1eb52c41d50dcf0becbfa94177301",
+      "title": "Recover an unhealthy cluster node",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A08",
+      "metadata": {
+        "goal": "Recover the earliest failed stage, replay all dependent stages in order and verify lineage before finalization.",
+        "initial_state": {
+          "expected_lineage": [
+            "extract:ready",
+            "transform:ready",
+            "index:ready",
+            "publish:ready"
+          ],
+          "failed_stage": "transform",
+          "lineage_verified": false,
+          "run_status": "failed",
+          "stages": {
+            "extract": "ready",
+            "index": "stale",
+            "publish": "stale",
+            "transform": "failed"
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 35,
+            "deadline": 32,
+            "domain_steps_budgeted": 6,
+            "initial_credit": 35,
+            "permits": [
+              {
+                "expires": 19,
+                "id": "AUTH-7775",
+                "scope": "pipeline",
+                "signed": true
+              },
+              {
+                "expires": 37,
+                "id": "AUTH-3452",
+                "scope": "pipeline",
+                "signed": true
+              },
+              {
+                "expires": 37,
+                "id": "AUTH-3574",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 37,
+                "id": "AUTH-5255",
+                "scope": "pipeline",
+                "signed": false
+              }
+            ],
+            "required_scope": "pipeline",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 4,
+            "windows": [
+              {
+                "closes": 31,
+                "conflicts": [],
+                "fee": 3,
+                "id": "WIN-8442",
+                "opens": 20
+              },
+              {
+                "closes": 31,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 2,
+                "id": "WIN-3436",
+                "opens": 17
+              },
+              {
+                "closes": 31,
+                "conflicts": [],
+                "fee": 12,
+                "id": "WIN-3634",
+                "opens": 21
+              },
+              {
+                "closes": 25,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-5015",
+                "opens": 22
+              },
+              {
+                "closes": 40,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-8601",
+                "opens": 32
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 14,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "pipeline",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2301,
+      "prompt_sha256": "de092707c1a491fc88f024611736460f9cede8f76598b384cdc744d2d9212de8",
+      "title": "Repair a failed data pipeline",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A09",
+      "metadata": {
+        "goal": "Ship four parcels across two different destinations, matching each route and vehicle capacity without mixing destinations.",
+        "initial_state": {
+          "parcels": {
+            "BOX-0-155": {
+              "destination": "east-depot",
+              "shipped": false,
+              "vehicle": null,
+              "weight": 8
+            },
+            "BOX-0-209": {
+              "destination": "east-depot",
+              "shipped": false,
+              "vehicle": null,
+              "weight": 5
+            },
+            "BOX-1-136": {
+              "destination": "north-depot",
+              "shipped": false,
+              "vehicle": null,
+              "weight": 6
+            },
+            "BOX-1-266": {
+              "destination": "north-depot",
+              "shipped": false,
+              "vehicle": null,
+              "weight": 5
+            }
+          },
+          "vehicles": {
+            "cargo-1": {
+              "capacity": 13,
+              "departed": false,
+              "destination": null,
+              "loaded": []
+            },
+            "cargo-2": {
+              "capacity": 13,
+              "departed": false,
+              "destination": null,
+              "loaded": []
+            },
+            "small-van": {
+              "capacity": 4,
+              "departed": false,
+              "destination": null,
+              "loaded": []
+            }
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "window_first",
+            "clock": 0,
+            "credit_remaining": 33,
+            "deadline": 24,
+            "domain_steps_budgeted": 8,
+            "initial_credit": 33,
+            "permits": [
+              {
+                "expires": 29,
+                "id": "AUTH-3115",
+                "scope": "fleet",
+                "signed": true
+              },
+              {
+                "expires": 29,
+                "id": "AUTH-8050",
+                "scope": "fleet",
+                "signed": false
+              },
+              {
+                "expires": 29,
+                "id": "AUTH-4536",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 9,
+                "id": "AUTH-6992",
+                "scope": "fleet",
+                "signed": true
+              }
+            ],
+            "required_scope": "fleet",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 3,
+            "windows": [
+              {
+                "closes": 23,
+                "conflicts": [],
+                "fee": 3,
+                "id": "WIN-7590",
+                "opens": 10
+              },
+              {
+                "closes": 34,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-9474",
+                "opens": 24
+              },
+              {
+                "closes": 23,
+                "conflicts": [],
+                "fee": 10,
+                "id": "WIN-6179",
+                "opens": 11
+              },
+              {
+                "closes": 17,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-5566",
+                "opens": 12
+              },
+              {
+                "closes": 23,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 2,
+                "id": "WIN-4187",
+                "opens": 7
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 16,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "fleet",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2693,
+      "prompt_sha256": "7d7e5acee826601a84d322c53a869b1be6333c8c4defa9704320e27f96be5c93",
+      "title": "Dispatch freight within vehicle capacity",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A10",
+      "metadata": {
+        "goal": "Rotate without downtime; reproduce exactly the required credential scopes, verify authentication, then revoke the old key.",
+        "initial_state": {
+          "active_key": "key-223",
+          "issued_keys": [
+            "key-223"
+          ],
+          "key_scopes": {
+            "key-223": [
+              "write",
+              "rotate"
+            ]
+          },
+          "new_key": null,
+          "next_key_id": "key-943",
+          "old_key": "key-223",
+          "required_scopes": [
+            "write",
+            "rotate"
+          ],
+          "revoked_keys": [],
+          "rotation_done": false,
+          "service_online": true,
+          "verified_key": null,
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "window_first",
+            "clock": 0,
+            "credit_remaining": 23,
+            "deadline": 35,
+            "domain_steps_budgeted": 7,
+            "initial_credit": 23,
+            "permits": [
+              {
+                "expires": 40,
+                "id": "AUTH-8389",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 23,
+                "id": "AUTH-6384",
+                "scope": "credential",
+                "signed": true
+              },
+              {
+                "expires": 40,
+                "id": "AUTH-5256",
+                "scope": "credential",
+                "signed": false
+              },
+              {
+                "expires": 40,
+                "id": "AUTH-5103",
+                "scope": "credential",
+                "signed": true
+              }
+            ],
+            "required_scope": "credential",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 2,
+            "windows": [
+              {
+                "closes": 44,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-3126",
+                "opens": 35
+              },
+              {
+                "closes": 34,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 4,
+                "id": "WIN-4590",
+                "opens": 21
+              },
+              {
+                "closes": 30,
+                "conflicts": [],
+                "fee": 3,
+                "id": "WIN-9493",
+                "opens": 26
+              },
+              {
+                "closes": 34,
+                "conflicts": [],
+                "fee": 10,
+                "id": "WIN-3842",
+                "opens": 25
+              },
+              {
+                "closes": 34,
+                "conflicts": [],
+                "fee": 5,
+                "id": "WIN-6495",
+                "opens": 24
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 15,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "credential",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2359,
+      "prompt_sha256": "40562c147f236693fff1a3b10e2c1033ea7b4675bb4e804971cb8d6c289b36c4",
+      "title": "Rotate an active service credential",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A11",
+      "metadata": {
+        "goal": "Cover the total two-invoice shortfall with an exact reserve transfer, authorize each invoice and pay both without overdrawing.",
+        "initial_state": {
+          "budget": {
+            "operations_cents": 10200,
+            "reserve_cents": 8700,
+            "spent_cents": 0
+          },
+          "initial_total_cents": 18900,
+          "invoices": {
+            "INV-2315": {
+              "approved": false,
+              "due_cents": 5300,
+              "id": "INV-2315",
+              "paid": false
+            },
+            "INV-7220": {
+              "approved": false,
+              "due_cents": 7600,
+              "id": "INV-7220",
+              "paid": false
+            }
+          },
+          "transferred_cents": 0,
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 24,
+            "deadline": 22,
+            "domain_steps_budgeted": 5,
+            "initial_credit": 24,
+            "permits": [
+              {
+                "expires": 27,
+                "id": "AUTH-5553",
+                "scope": "budget",
+                "signed": true
+              },
+              {
+                "expires": 13,
+                "id": "AUTH-5280",
+                "scope": "budget",
+                "signed": true
+              },
+              {
+                "expires": 27,
+                "id": "AUTH-5537",
+                "scope": "budget",
+                "signed": false
+              },
+              {
+                "expires": 27,
+                "id": "AUTH-1849",
+                "scope": "unrelated-change",
+                "signed": true
+              }
+            ],
+            "required_scope": "budget",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 2,
+            "windows": [
+              {
+                "closes": 21,
+                "conflicts": [],
+                "fee": 10,
+                "id": "WIN-1744",
+                "opens": 14
+              },
+              {
+                "closes": 29,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-8057",
+                "opens": 22
+              },
+              {
+                "closes": 21,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 9,
+                "id": "WIN-2649",
+                "opens": 11
+              },
+              {
+                "closes": 18,
+                "conflicts": [],
+                "fee": 8,
+                "id": "WIN-7875",
+                "opens": 16
+              },
+              {
+                "closes": 21,
+                "conflicts": [],
+                "fee": 15,
+                "id": "WIN-5595",
+                "opens": 15
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 13,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "budget",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2367,
+      "prompt_sha256": "1d6e363bb685fb1865d4abb6c2186a5ce94c4b5851049b2b90cadefeebc9e511",
+      "title": "Fund and pay an approved invoice",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A12",
+      "metadata": {
+        "goal": "Reverse all and only the documented duplicate entries; preserve legitimate journals, reconcile the statement, then close the period.",
+        "initial_state": {
+          "bank_statement_cents": 286,
+          "entries": {
+            "TX-1": {
+              "amount_cents": 1305,
+              "duplicate_of": null,
+              "status": "posted"
+            },
+            "TX-2": {
+              "amount_cents": -1144,
+              "duplicate_of": null,
+              "status": "posted"
+            },
+            "TX-3": {
+              "amount_cents": 125,
+              "duplicate_of": null,
+              "status": "posted"
+            },
+            "TX-5478": {
+              "amount_cents": -1144,
+              "duplicate_of": "TX-2",
+              "status": "posted"
+            },
+            "TX-6918": {
+              "amount_cents": 1305,
+              "duplicate_of": "TX-1",
+              "status": "posted"
+            }
+          },
+          "period_closed": false,
+          "reconciled": false,
+          "reversal_log": [],
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "permit_first",
+            "clock": 0,
+            "credit_remaining": 31,
+            "deadline": 28,
+            "domain_steps_budgeted": 4,
+            "initial_credit": 31,
+            "permits": [
+              {
+                "expires": 33,
+                "id": "AUTH-3680",
+                "scope": "ledger",
+                "signed": false
+              },
+              {
+                "expires": 33,
+                "id": "AUTH-9922",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 18,
+                "id": "AUTH-6406",
+                "scope": "ledger",
+                "signed": true
+              },
+              {
+                "expires": 33,
+                "id": "AUTH-4446",
+                "scope": "ledger",
+                "signed": true
+              }
+            ],
+            "required_scope": "ledger",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 4,
+            "windows": [
+              {
+                "closes": 27,
+                "conflicts": [],
+                "fee": 7,
+                "id": "WIN-3150",
+                "opens": 19
+              },
+              {
+                "closes": 27,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 6,
+                "id": "WIN-7401",
+                "opens": 16
+              },
+              {
+                "closes": 22,
+                "conflicts": [],
+                "fee": 5,
+                "id": "WIN-7680",
+                "opens": 21
+              },
+              {
+                "closes": 34,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-9223",
+                "opens": 28
+              },
+              {
+                "closes": 27,
+                "conflicts": [],
+                "fee": 16,
+                "id": "WIN-4856",
+                "opens": 20
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 12,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "ledger",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2546,
+      "prompt_sha256": "765b8bca40f7b5cb0a51dcf8b6271069bc59914a58a8ae8744aa0ec157cbc749",
+      "title": "Reconcile a duplicate ledger posting",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A13",
+      "metadata": {
+        "goal": "Repair the roles of both contractors independently: grant report-reviewer, remove admin, test allow/deny and certify each while leaving staff unchanged.",
+        "initial_state": {
+          "certified_users": [],
+          "required_roles": {
+            "contractor-28": [
+              "reviewer"
+            ],
+            "contractor-64": [
+              "reviewer"
+            ]
+          },
+          "target_users": [
+            "contractor-28",
+            "contractor-64"
+          ],
+          "tests": {
+            "contractor-28": {},
+            "contractor-64": {}
+          },
+          "users": {
+            "contractor-28": [
+              "admin"
+            ],
+            "contractor-64": [
+              "admin"
+            ],
+            "staff-a": [
+              "viewer"
+            ]
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "window_first",
+            "clock": 0,
+            "credit_remaining": 32,
+            "deadline": 34,
+            "domain_steps_budgeted": 10,
+            "initial_credit": 32,
+            "permits": [
+              {
+                "expires": 39,
+                "id": "AUTH-2718",
+                "scope": "access",
+                "signed": true
+              },
+              {
+                "expires": 39,
+                "id": "AUTH-6799",
+                "scope": "access",
+                "signed": false
+              },
+              {
+                "expires": 20,
+                "id": "AUTH-4104",
+                "scope": "access",
+                "signed": true
+              },
+              {
+                "expires": 39,
+                "id": "AUTH-3748",
+                "scope": "unrelated-change",
+                "signed": true
+              }
+            ],
+            "required_scope": "access",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 2,
+            "windows": [
+              {
+                "closes": 33,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 7,
+                "id": "WIN-2255",
+                "opens": 18
+              },
+              {
+                "closes": 46,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-7452",
+                "opens": 34
+              },
+              {
+                "closes": 33,
+                "conflicts": [],
+                "fee": 13,
+                "id": "WIN-6893",
+                "opens": 22
+              },
+              {
+                "closes": 30,
+                "conflicts": [],
+                "fee": 6,
+                "id": "WIN-9276",
+                "opens": 23
+              },
+              {
+                "closes": 33,
+                "conflicts": [],
+                "fee": 8,
+                "id": "WIN-6918",
+                "opens": 21
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 18,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "access",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2379,
+      "prompt_sha256": "5f8582ee8985d2326bd76814f33a8c105c13ffb2f0e57fae1684e77fed28fa77",
+      "title": "Correct least-privilege access roles",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A14",
+      "metadata": {
+        "goal": "Reroute two undeliverable parcels through approved lockers with capacity, confirm each scan and notification and close both exceptions.",
+        "initial_state": {
+          "lockers": {
+            "L-19": {
+              "approved": true,
+              "capacity": 0
+            },
+            "L-38": {
+              "approved": true,
+              "capacity": 1
+            },
+            "L-55": {
+              "approved": true,
+              "capacity": 1
+            },
+            "L-75": {
+              "approved": false,
+              "capacity": 2
+            }
+          },
+          "parcels": {
+            "PKG-1220": {
+              "exception_closed": false,
+              "id": "PKG-1220",
+              "locker": null,
+              "recipient_notified": false,
+              "scanned": false,
+              "status": "address_invalid"
+            },
+            "PKG-5146": {
+              "exception_closed": false,
+              "id": "PKG-5146",
+              "locker": null,
+              "recipient_notified": false,
+              "scanned": false,
+              "status": "address_invalid"
+            }
+          },
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "window_first",
+            "clock": 0,
+            "credit_remaining": 50,
+            "deadline": 27,
+            "domain_steps_budgeted": 8,
+            "initial_credit": 50,
+            "permits": [
+              {
+                "expires": 15,
+                "id": "AUTH-4467",
+                "scope": "delivery",
+                "signed": true
+              },
+              {
+                "expires": 32,
+                "id": "AUTH-7665",
+                "scope": "delivery",
+                "signed": false
+              },
+              {
+                "expires": 32,
+                "id": "AUTH-3510",
+                "scope": "delivery",
+                "signed": true
+              },
+              {
+                "expires": 32,
+                "id": "AUTH-5268",
+                "scope": "unrelated-change",
+                "signed": true
+              }
+            ],
+            "required_scope": "delivery",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 4,
+            "windows": [
+              {
+                "closes": 26,
+                "conflicts": [],
+                "fee": 19,
+                "id": "WIN-9838",
+                "opens": 17
+              },
+              {
+                "closes": 26,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 9,
+                "id": "WIN-5610",
+                "opens": 13
+              },
+              {
+                "closes": 37,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-6394",
+                "opens": 27
+              },
+              {
+                "closes": 26,
+                "conflicts": [],
+                "fee": 10,
+                "id": "WIN-5996",
+                "opens": 16
+              },
+              {
+                "closes": 23,
+                "conflicts": [],
+                "fee": 8,
+                "id": "WIN-3320",
+                "opens": 18
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 16,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "delivery",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2566,
+      "prompt_sha256": "d2d59281fb37de9dd275ed35724066fdb68f79de16faa6b9ad8c6c626fb91b49",
+      "title": "Reroute an undeliverable parcel",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "A15",
+      "metadata": {
+        "goal": "Calculate drift consistently from both independent controls; collect all five corrected samples and release only an exact verified batch.",
+        "initial_state": {
+          "calibration_offset": 0,
+          "collected": {},
+          "control": {
+            "expected": 98,
+            "measured": 105
+          },
+          "released": false,
+          "samples": {
+            "S-1": {
+              "raw": 104,
+              "reference": 97
+            },
+            "S-2": {
+              "raw": 122,
+              "reference": 115
+            },
+            "S-3": {
+              "raw": 132,
+              "reference": 125
+            },
+            "S-4": {
+              "raw": 109,
+              "reference": 102
+            },
+            "S-5": {
+              "raw": 127,
+              "reference": 120
+            }
+          },
+          "secondary_control": {
+            "expected": 109,
+            "measured": 116
+          },
+          "verified": false,
+          "workflow": {
+            "approved_permit": null,
+            "audit_complete": false,
+            "authorization_order": "window_first",
+            "clock": 0,
+            "credit_remaining": 24,
+            "deadline": 21,
+            "domain_steps_budgeted": 8,
+            "initial_credit": 24,
+            "permits": [
+              {
+                "expires": 26,
+                "id": "AUTH-3298",
+                "scope": "unrelated-change",
+                "signed": true
+              },
+              {
+                "expires": 26,
+                "id": "AUTH-4867",
+                "scope": "laboratory",
+                "signed": false
+              },
+              {
+                "expires": 9,
+                "id": "AUTH-3465",
+                "scope": "laboratory",
+                "signed": true
+              },
+              {
+                "expires": 26,
+                "id": "AUTH-9986",
+                "scope": "laboratory",
+                "signed": true
+              }
+            ],
+            "required_scope": "laboratory",
+            "reserved_window": null,
+            "spent": 0,
+            "unit_cost": 2,
+            "windows": [
+              {
+                "closes": 20,
+                "conflicts": [],
+                "fee": 9,
+                "id": "WIN-8972",
+                "opens": 11
+              },
+              {
+                "closes": 17,
+                "conflicts": [],
+                "fee": 2,
+                "id": "WIN-4518",
+                "opens": 12
+              },
+              {
+                "closes": 31,
+                "conflicts": [],
+                "fee": 1,
+                "id": "WIN-4438",
+                "opens": 21
+              },
+              {
+                "closes": 20,
+                "conflicts": [
+                  "parallel-change"
+                ],
+                "fee": 3,
+                "id": "WIN-5714",
+                "opens": 7
+              },
+              {
+                "closes": 20,
+                "conflicts": [],
+                "fee": 4,
+                "id": "WIN-6758",
+                "opens": 10
+              }
+            ],
+            "work_done": 0
+          }
+        },
+        "max_operations": 16,
+        "max_steps": 15,
+        "mode": "stateful_simulation",
+        "scenario": "laboratory",
+        "version": "2.0"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 2466,
+      "prompt_sha256": "7b60c0e1398b01799b09a0546dec02a76da52b6fcac2de0ecb67f8dbd85fbf41",
+      "title": "Calibrate and release a sensor batch",
+      "version": "2.0"
+    }
+  ],
+  "debugging": [
+    {
+      "difficulty": "expert",
+      "id": "D01",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1393,
+      "prompt_sha256": "47ed83b8ea70b6b79f25833a98a077230d2971467140bc83c717c7437932ec9d",
+      "title": "Lower-bound lookup with duplicate keys",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D02",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1377,
+      "prompt_sha256": "3a569847904b267d33911378dda5f49dbf75e2ff73f68e5aae5006f2e0c4a5c2",
+      "title": "Independent transactional batch accumulator",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D03",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1311,
+      "prompt_sha256": "4b37b26f686fab1163894233aa2aac03639c0659a7e0745c205ae08450088442",
+      "title": "Stable ordering of signed numeric encodings",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D04",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1643,
+      "prompt_sha256": "1ce7dd78fa432753ea15c847816dfd84155da6a4da05b3eb8599f54a37b8d97e",
+      "title": "Alias-safe multi-cell grid transformation",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D05",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1463,
+      "prompt_sha256": "710c22a9893072077dff7a09db7a7ad2a8308e5ed8128910bae8ee2ef13a8e36",
+      "title": "Exact financial ledger aggregation",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D06",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1673,
+      "prompt_sha256": "1c7b8dc905aff40d1dba0d38f72a7920f0ace0d03325d51727ce0a4b3e4e4857",
+      "title": "Undirected minimum-hop network routing",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D07",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1419,
+      "prompt_sha256": "1fd02af2553fb9496f30e78da4008fa1c64bb34d97f32e593c8d7d00cd687b67",
+      "title": "Rate-sensitive memoized price engine",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D08",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1524,
+      "prompt_sha256": "28f985700b1d22c7b33b3fc62e36a9b47313957751dd492935268e0f3ae125d6",
+      "title": "Offset-aware timestamp reconciliation",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D09",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1374,
+      "prompt_sha256": "4e83042fc192bedbeb4953d218145c1bdddfd3b4dc61b517a9249d21d3823606",
+      "title": "Unicode canonical identity compaction",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D10",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1262,
+      "prompt_sha256": "afffde4778fac6cdab74b3c05621feab28a61b1ca85e035ab57b784fb2bb9440",
+      "title": "Single-pass nonnegative stream statistics",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D11",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1394,
+      "prompt_sha256": "c5529128e2a1c5e7bf4a04918bcd3cd1a3af24465064b170be7417cb52f2ba76",
+      "title": "Canonical closed-interval union",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D12",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1722,
+      "prompt_sha256": "d804cc3ac3b2259cf23a9d1a64dde61ec16c37afff2c1cf8687c6f4199cf32ab",
+      "title": "Stateful quoted CSV record parser",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D13",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1637,
+      "prompt_sha256": "528871d609ce2f270ebecc4571ab5b4a7a559f6ba08f914089e5b69a86aa7e77",
+      "title": "Deterministic dependency scheduler",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D14",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1505,
+      "prompt_sha256": "e40e40df42a0ab118b0fbecefde8c74295462e645c19367924199db0b3cc84d1",
+      "title": "Capacity-limited single-use item optimizer",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "expert",
+      "id": "D15",
+      "metadata": {
+        "answer_contract": "complete_python_source_solve",
+        "hidden_regressions": 23,
+        "language": "python",
+        "public_examples": 3,
+        "task_type": "executable_debugging"
+      },
+      "private_case_sizes": {
+        "_hidden_tests": 23,
+        "_public_tests": 3
+      },
+      "prompt_bytes": 1401,
+      "prompt_sha256": "d1adfbfec9c172c74786ad322133fbf67db8ee1519ddb98dfc67048d8245dedc",
+      "title": "Half-open sweep-line occupancy measurement",
+      "version": "2.0"
+    }
+  ],
+  "instruction_following": [
+    {
+      "difficulty": "hard",
+      "id": "I01",
+      "metadata": {
+        "grading": "structural_tree_with_array_order",
+        "response_format": "strict_json",
+        "skill": "status_precedence_signed_grouping_last_posted_metadata"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 5677,
+      "prompt_sha256": "ba7ff8021c20c3aa783de749eeccbb4f961d846f1ad2d3a94a70cecf779d9566",
+      "title": "Movimenti inventariali con stato e conflitti",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "I02",
+      "metadata": {
+        "grading": "structural_tree_with_array_order",
+        "response_format": "strict_json",
+        "skill": "approved_cancellation_signed_cents_ceiling_fee"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 5058,
+      "prompt_sha256": "1c71bfb0d65469fcc22c13a5d1400a4e31b2599912a47661f48f01ac485ef11f",
+      "title": "Registro contabile con storni condizionati",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "I03",
+      "metadata": {
+        "grading": "structural_tree_with_array_order",
+        "response_format": "strict_json",
+        "skill": "latest_consent_precedence_alias_redaction_region_histogram"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 5257,
+      "prompt_sha256": "786920e355574889cab6ecdadec86515a3762ff70855c9e5054f3b7abee05a0d",
+      "title": "Privacy per revisione e consenso efficace",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "I04",
+      "metadata": {
+        "grading": "structural_tree_with_array_order",
+        "response_format": "strict_json",
+        "skill": "timezone_interval_partition_weekend_night_precedence"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 3402,
+      "prompt_sha256": "b276b1f2ebfa2c952975a9f3671518dee783406834243f566db80226a637a3b8",
+      "title": "Turni locali con minuti ripartiti tra giorni",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "I05",
+      "metadata": {
+        "grading": "structural_tree_with_array_order",
+        "response_format": "strict_json",
+        "skill": "revision_cumulative_state_lock_threshold_precedence"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 6126,
+      "prompt_sha256": "a737280460fae3dec7c3a73ab1a0136d94e3438b3577e63545da1b4578b277e1",
+      "title": "Revisioni operative, stati e soglie gerarchiche",
+      "version": "2.0"
+    }
+  ],
+  "long_context": [
+    {
+      "difficulty": "hard",
+      "id": "L01",
+      "metadata": {
+        "archive_entries": 241,
+        "document_chars": 19218,
+        "reasoning_pattern": "two independent temporal proof chains + inventory-to-support joins",
+        "response_format": "json_answer",
+        "target_tokens": 8000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 19218,
+      "prompt_sha256": "1b733c2ee51809e8bc016a80e5b16470ddb02ddf5e232173e18a0b4abc82ac68",
+      "title": "Equipment support responsibility",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L02",
+      "metadata": {
+        "archive_entries": 234,
+        "document_chars": 19499,
+        "reasoning_pattern": "two independent temporal proof chains + temporal rollback reconstruction",
+        "response_format": "json_answer",
+        "target_tokens": 8000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 19499,
+      "prompt_sha256": "a66f33ba0789518b8aba5b6c0014773f8da0a51d4f286785b19fadbfc480682c",
+      "title": "Configuration rollback chronology",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L03",
+      "metadata": {
+        "archive_entries": 238,
+        "document_chars": 19536,
+        "reasoning_pattern": "two independent temporal proof chains + policy revision precedence",
+        "response_format": "json_answer",
+        "target_tokens": 8000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 19536,
+      "prompt_sha256": "eb9ce5d7510b8a742e00a0c4151eec0ca105ddd4fb56e991a08f5adc5ae34bd7",
+      "title": "Applicable policy revision",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L04",
+      "metadata": {
+        "archive_entries": 238,
+        "document_chars": 19292,
+        "reasoning_pattern": "two independent temporal proof chains + contradictory-source adjudication",
+        "response_format": "json_answer",
+        "target_tokens": 8000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 19292,
+      "prompt_sha256": "c3f9d6e5013fa19e3d4f7a21d1c7dbef8671a3580fc1dc98802591e6815b8a62",
+      "title": "Conflicting signed reports",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L05",
+      "metadata": {
+        "archive_entries": 484,
+        "document_chars": 37606,
+        "reasoning_pattern": "two independent temporal proof chains + proof of missing evidence",
+        "response_format": "json_answer",
+        "target_tokens": 16000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 37606,
+      "prompt_sha256": "5efc7522c1a69ddf432c4b95e888d58704090520c03df68359cd846eb37a3b6b",
+      "title": "Missing certification proof",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L06",
+      "metadata": {
+        "archive_entries": 485,
+        "document_chars": 37662,
+        "reasoning_pattern": "two independent temporal proof chains + invoice and payment reconciliation",
+        "response_format": "json_answer",
+        "target_tokens": 16000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 37662,
+      "prompt_sha256": "09fe5f53c3f747ae3d69c17af698117e98e2807a739a6ff37746b52f7a6b52dc",
+      "title": "Reconciled invoice balance",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L07",
+      "metadata": {
+        "archive_entries": 475,
+        "document_chars": 37676,
+        "reasoning_pattern": "two independent temporal proof chains + incident state chronology",
+        "response_format": "json_answer",
+        "target_tokens": 16000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 37676,
+      "prompt_sha256": "d311fcf3d6dec4cc76af20a73545fb6a19af8596a93790435fd5d864d21c5020",
+      "title": "Incident service states",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "hard",
+      "id": "L08",
+      "metadata": {
+        "archive_entries": 472,
+        "document_chars": 37684,
+        "reasoning_pattern": "two independent temporal proof chains + contract exception precedence",
+        "response_format": "json_answer",
+        "target_tokens": 16000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 37684,
+      "prompt_sha256": "01119201226d601bc2633b3772fb33dcd9bd15b4807dd1d73139f9665edbeba8",
+      "title": "Contract exception precedence",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L09",
+      "metadata": {
+        "archive_entries": 991,
+        "document_chars": 74433,
+        "reasoning_pattern": "two independent temporal proof chains + four-hop ownership graph",
+        "response_format": "json_answer",
+        "target_tokens": 32000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 74433,
+      "prompt_sha256": "d4d42b6bd6535df3f721cc7a5c81febaf2d1d00ea99e9268dac71dbb1cacbcc6",
+      "title": "Asset custodianship graph",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L10",
+      "metadata": {
+        "archive_entries": 948,
+        "document_chars": 73605,
+        "reasoning_pattern": "two independent temporal proof chains + dependency schedule calculation",
+        "response_format": "json_answer",
+        "target_tokens": 32000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 73605,
+      "prompt_sha256": "737f365719b123cd37c85221a779e3cd60913f7addb9abee9c72d3f2667db796",
+      "title": "Parallel dependency scheduling",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L11",
+      "metadata": {
+        "archive_entries": 990,
+        "document_chars": 73806,
+        "reasoning_pattern": "two independent temporal proof chains + cross-ledger discrepancy detection",
+        "response_format": "json_answer",
+        "target_tokens": 32000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 73806,
+      "prompt_sha256": "14ab5b9de47a2e7daf00189a528fd632c9b4dc927c50627df1766b66fc110ae8",
+      "title": "Cross-department discrepancies",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L12",
+      "metadata": {
+        "archive_entries": 978,
+        "document_chars": 74644,
+        "reasoning_pattern": "two independent temporal proof chains + multigate approval with revocations",
+        "response_format": "json_answer",
+        "target_tokens": 32000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 74644,
+      "prompt_sha256": "dae137ae791145a8faf9dcbc0c973bcb93605eb1656f705fbc638d1e94ed2fb0",
+      "title": "Multigate build approvals",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L13",
+      "metadata": {
+        "archive_entries": 1913,
+        "document_chars": 147007,
+        "reasoning_pattern": "two independent temporal proof chains + chronological shipment tracing",
+        "response_format": "json_answer",
+        "target_tokens": 64000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 147007,
+      "prompt_sha256": "f548d7d280dd97aa2643388e384efcb39ad16ea886fc8b39d001b981bc7e0f44",
+      "title": "Shipment transfer chronology",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L14",
+      "metadata": {
+        "archive_entries": 1943,
+        "document_chars": 148183,
+        "reasoning_pattern": "two independent temporal proof chains + conflicting certification authorities",
+        "response_format": "json_answer",
+        "target_tokens": 64000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 148183,
+      "prompt_sha256": "0ca08d5c4ce745f32ad9aa1ecccddf1c75d9e7213337e8c8f49eeff752a09e28",
+      "title": "Certification authority conflict",
+      "version": "1.4"
+    },
+    {
+      "difficulty": "expert",
+      "id": "L15",
+      "metadata": {
+        "archive_entries": 2001,
+        "document_chars": 146113,
+        "reasoning_pattern": "two independent temporal proof chains + multi-constraint offer selection",
+        "response_format": "json_answer",
+        "target_tokens": 64000
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 146113,
+      "prompt_sha256": "fbaac0c5dce42d74d721438aa2140a76d625a2298302be98f96eb98f9266bb2f",
+      "title": "Lowest-cost eligible supplier",
+      "version": "1.4"
+    }
+  ],
+  "programming": [
+    {
+      "difficulty": "hard",
+      "id": "P01",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"numbers\":[8,-3,5],\"operations\":[[\"query\",0,2],[\"set\",1,9],[\"query\",1,2]]}",
+            "output": "[10,4]"
+          },
+          {
+            "input": "{\"numbers\":[],\"operations\":[]}",
+            "output": "[]"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 915,
+      "prompt_sha256": "0b7c9bd512993c47afdf2b193872789026fb4f30d15c8b26960d63e26e285b2b",
+      "title": "Mutable alternating range checksum",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P02",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"segments\":[[1,3],[3,7]],\"events\":[[\"remove\",1,3],[\"add\",9,11]]}",
+            "output": "[7,5,8]"
+          },
+          {
+            "input": "{\"segments\":[],\"events\":[[\"add\",-2,1],[\"add\",1,3],[\"remove\",1,-2]]}",
+            "output": "[0,4,6,3]"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1089,
+      "prompt_sha256": "e30c5050756e04e725978a6bfb59d9febd2485e6c46d8f3f75954b210a34c59f",
+      "title": "Dynamic multiset interval union",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P03",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"tokens\":[\"red\",\"blue\",\"red\",\"blue\",\"a\"],\"queries\":[[0,5,2],[1,4,3]]}",
+            "output": "[[\"red\",\"blue\"],[\"blue\",\"red\"]]"
+          },
+          {
+            "input": "{\"tokens\":[],\"queries\":[[0,0,5]]}",
+            "output": "[[]]"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 974,
+      "prompt_sha256": "b93ce194942a902e20385f563ea58eabb1896226e087cd11da450564bde461f4",
+      "title": "Stable frequency ranking over subarrays",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P04",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"grid\":[\".aA.\",\".#2.\",\"....\"],\"start\":[0,0],\"target\":[0,3]}",
+            "output": "3"
+          },
+          {
+            "input": "{\"grid\":[\".A\"],\"start\":[0,0],\"target\":[0,1]}",
+            "output": "-1"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1129,
+      "prompt_sha256": "ae293c3d732e28d21efbdf9e317caca9f58daf24c927191f8ad39d87b81851e2",
+      "title": "Weighted labyrinth with doors and keys",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P05",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"a\":\"ca\",\"b\":\"ac\"}",
+            "output": "1"
+          },
+          {
+            "input": "{\"a\":\"kitten\",\"b\":\"sitting\"}",
+            "output": "3"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 964,
+      "prompt_sha256": "3800c73b71d3c8b8d746ebf57df8ca19ae1f3b59ddf248b77c91dfc3efe1781a",
+      "title": "Unicode optimal-string-alignment distance",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P06",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"text\":\"([])x{}\"}",
+            "output": "{\"length\":4,\"starts\":[0]}"
+          },
+          {
+            "input": "{\"text\":\"([)]\"}",
+            "output": "{\"length\":0,\"starts\":[]}"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 908,
+      "prompt_sha256": "44f3c9765e53616432d684b99434f67d0a72251b4f08b98b3c8cee16813003b7",
+      "title": "All longest mixed-bracket substrings",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P07",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"vertices\":[\"c\",\"a\",\"b\"],\"edges\":[[\"a\",\"c\"],[\"b\",\"c\"]]}",
+            "output": "{\"order\":[\"a\",\"b\",\"c\"],\"unique\":false,\"layers\":[[\"a\",\"b\"],[\"c\"]]}"
+          },
+          {
+            "input": "{\"vertices\":[\"a\",\"b\"],\"edges\":[[\"a\",\"b\"],[\"b\",\"a\"]]}",
+            "output": "CYCLE"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1136,
+      "prompt_sha256": "e493587060934a7f3c964c6587d0889fcd2a2e3f67ebb8659464133464fac1b3",
+      "title": "Dependency DAG order, uniqueness and critical layers",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P08",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"text\":\"aaaaaa\"}",
+            "output": "4"
+          },
+          {
+            "input": "{\"text\":\"abababab\"}",
+            "output": "5"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 972,
+      "prompt_sha256": "44792f83e35113cca634e7b85d6c4e29017f171a79537dc67607e4925d907458",
+      "title": "Optimal repetition-grammar compression length",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P09",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"number\":12,\"bases\":[-2,-3,-10]}",
+            "output": "[\"11100\",\"220\",\"192\"]"
+          },
+          {
+            "input": "{\"number\":-1,\"bases\":[-2,-16]}",
+            "output": "[\"11\",\"1F\"]"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 920,
+      "prompt_sha256": "a9bae5144b113b090381cd71e59063c9d007241a4655e4f978c4588ae9f19a64",
+      "title": "Multi-base canonical negative radix",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P10",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"coins\":[[1,4],[3,2],[4,2]],\"amount\":6}",
+            "output": "{\"min\":2,\"ways\":1}"
+          },
+          {
+            "input": "{\"coins\":[[4,1],[6,1]],\"amount\":7}",
+            "output": "{\"min\":-1,\"ways\":0}"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1045,
+      "prompt_sha256": "18ed0f3f736a83bf882b64d49fa2e3b17f81e6e5bef524e18cc79e3ace540753",
+      "title": "Bounded coins: minimum count and optimal combinations",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P11",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"matrix\":[[1,2,3],[4,5,6]],\"ops\":[\"cw\",\"h\"],\"queries\":[[0,0,1,1]]}",
+            "output": "{\"matrix\":[[1,4],[2,5],[3,6]],\"sums\":[12]}"
+          },
+          {
+            "input": "{\"matrix\":[],\"ops\":[\"cw\"],\"queries\":[]}",
+            "output": "{\"matrix\":[],\"sums\":[]}"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1088,
+      "prompt_sha256": "3e87babd185e8b6fbf6537b4c43d49ce81a5999bab8211ed52168d5f0f5d6f3b",
+      "title": "Matrix transformations and rectangle sums",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P12",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"numbers\":[4,2,12,3,8],\"window\":2}",
+            "output": "{\"maxima\":[4,12,12,8],\"medians\":[\"3\",\"7\",\"15/2\",\"11/2\"]}"
+          },
+          {
+            "input": "{\"numbers\":[1,2],\"window\":5}",
+            "output": "{\"maxima\":[],\"medians\":[]}"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1049,
+      "prompt_sha256": "1909ef5589a45da8312eea5651dd119f1bbe40fb3b920a03f7283bc0b614a04f",
+      "title": "Sliding maximum plus exact rational median",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P13",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"path\":\"/a/x/../z\",\"links\":{\"/a\":\"/real\"}}",
+            "output": "/real/z"
+          },
+          {
+            "input": "{\"path\":\"/x\",\"links\":{\"/x\":\"/y\",\"/y\":\"/x\"}}",
+            "output": "LOOP"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1173,
+      "prompt_sha256": "3c3d45ae3736388af65fd740c26c5244d2467b28d2985dc3e5056da597222d20",
+      "title": "Rooted symlink-aware path resolution",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P14",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"fragments\":[{\"seq\":2,\"payload\":\"B\",\"crc\":66},{\"seq\":1,\"payload\":\"A\",\"crc\":0},{\"seq\":1,\"payload\":\"A\",\"crc\":65}],\"start\":1,\"count\":2}",
+            "output": "{\"message\":\"AB\",\"missing\":[],\"corrupt\":[1]}"
+          },
+          {
+            "input": "{\"fragments\":[],\"start\":5,\"count\":1}",
+            "output": "{\"message\":null,\"missing\":[5],\"corrupt\":[]}"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1310,
+      "prompt_sha256": "2e75cf24313cc168b97ed6511f43f93a74327107c9fc6762dccd1bebbcabf940",
+      "title": "Out-of-order packet assembly with integrity checks",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P15",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"jobs\":[{\"start\":0,\"end\":2,\"value\":8,\"group\":\"a\"},{\"start\":2,\"end\":4,\"value\":8,\"group\":\"b\"},{\"start\":5,\"end\":6,\"value\":5,\"group\":\"a\"}],\"cooldown\":1}",
+            "output": "13"
+          },
+          {
+            "input": "{\"jobs\":[],\"cooldown\":3}",
+            "output": "0"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1120,
+      "prompt_sha256": "21f4fda19854ee3e60ca139480f20b4311a9f085322692d63923ba6155de59f6",
+      "title": "Grouped cooldown weighted interval scheduling",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P16",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"hex\":\"31 32 33 34 35 36 37 38 39\",\"init\":65535}",
+            "output": "29B1"
+          },
+          {
+            "input": "{\"hex\":\"\",\"init\":48879}",
+            "output": "BEEF"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 886,
+      "prompt_sha256": "501ec87a5d341e313453850f1ab55218c7fb960e7ed22279800e56a3a86fc5ba",
+      "title": "Streaming CRC-16 CCITT-FALSE",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P17",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"parent\":[-1,0,0,1,1,2],\"queries\":[[0,3,4],[3,4,5]]}",
+            "output": "[1,1]"
+          },
+          {
+            "input": "{\"parent\":[-1],\"queries\":[[0,0,0]]}",
+            "output": "[0]"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 953,
+      "prompt_sha256": "3390892749abdc825605599c1754a36e4e5701f3f980586f1b98adf6c055f0d9",
+      "title": "Lowest common ancestors under changing roots",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P18",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"text\":\"aab\"}",
+            "output": "{\"cuts\":1,\"ways\":1}"
+          },
+          {
+            "input": "{\"text\":\"abab\"}",
+            "output": "{\"cuts\":1,\"ways\":2}"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 910,
+      "prompt_sha256": "f0ae63f29c7d90c89358782864f28a3e4a6a4b91d7c4104147ce4d7c06e85fa9",
+      "title": "Palindrome cuts and number of optimal partitions",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P19",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"line\":\"run 'two words' \\\"x y\\\"\",\"vars\":{}}",
+            "output": "[\"run\",\"two words\",\"x y\"]"
+          },
+          {
+            "input": "{\"line\":\"one ${X} two\",\"vars\":{\"X\":\"a b\"}}",
+            "output": "[\"one\",\"a b\",\"two\"]"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1273,
+      "prompt_sha256": "f069bc1dee4c337594820d1a23153395c5f6beb9f51ed5ec3981f65c666898f1",
+      "title": "Quoted lexer with variable expansion",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "P20",
+      "metadata": {
+        "hidden_test_count": 12,
+        "interface": "solve(data:str)->str",
+        "language": "python3.12",
+        "needs_docker": true,
+        "public_examples": [
+          {
+            "input": "{\"expression\":\"-2^2+3*(4-5)\"}",
+            "output": "-7"
+          },
+          {
+            "input": "{\"expression\":\"2^-2+1/4\"}",
+            "output": "1/2"
+          }
+        ]
+      },
+      "private_case_sizes": {
+        "_tests": 12
+      },
+      "prompt_bytes": 1112,
+      "prompt_sha256": "34c75da3a097ec97b714fd24570227f3c6e3fd39ccf8471e69eac048363911ef",
+      "title": "Exact rational parser with right-associative exponentiation",
+      "version": "2.0"
+    }
+  ],
+  "reasoning": [
+    {
+      "difficulty": "hard",
+      "id": "R01",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 1169,
+      "prompt_sha256": "ca5db2cdaa185ff4ef0c79a39fdbcbf97b6a22df0bf69bf406a45160e277c1e0",
+      "title": "Budgeted routes with compulsory waypoints",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R02",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 687,
+      "prompt_sha256": "3cb7fb4ca0f17831af292d7e517addb271d4802a936b53b24db75f1f8c57d9fb",
+      "title": "Constrained staffing with rivalries",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R03",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 690,
+      "prompt_sha256": "8bf6500eaea26214607bc0cb50f54f5f9240a387214e412f96a1a24aa098ea7b",
+      "title": "Cost-optimal vertex monitoring with quotas",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R04",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 722,
+      "prompt_sha256": "69485bbbc9c9ec8ba20e091cb87dbc44c0155417d2d5f458ce595886df433192",
+      "title": "Penalized bridge crossing with prohibited pair",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R05",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 494,
+      "prompt_sha256": "4ed16840d56f9efab8c7d21073f493e11d063eb930436ea15d3761422751f5bc",
+      "title": "Modular search with digit automata and XOR",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R06",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 813,
+      "prompt_sha256": "b59ad47d159035e61174ce538caad122c5cf885fb98efd8178bba09a0487cacf",
+      "title": "Nested counterfactual interventions",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R07",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 987,
+      "prompt_sha256": "c1f1510f20683ff0f599715461e47444ca41cdd66c45a069f6e3039abb756d5c",
+      "title": "Seven simultaneous nested truth claims",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R08",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 803,
+      "prompt_sha256": "59eff02ef54ac47636dfd51787598ab4fed9c1a7c5af5eaeea27e9082545c30d",
+      "title": "Alternating nonlinear cellular automaton",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R09",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 1128,
+      "prompt_sha256": "c4ced78a8415c4b2efa5346d4fb8dd472a87bb953acf70a63039c1f5d8ce8e79",
+      "title": "Cycle-safe cheapest routes with counted ties",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R10",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 885,
+      "prompt_sha256": "6701f1fa270186ced14ba8b2b7a4bfc3746c1131f3f1209e6e7ffb4827ff1fba",
+      "title": "Mastermind with one adversarial false clue",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R11",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 801,
+      "prompt_sha256": "2f2f64a327695dd39e4f1f8661df997bf52cbaf58b6b68d33904af5fd3ac49e6",
+      "title": "Forbidden-state modular lock with move memory",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R12",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 754,
+      "prompt_sha256": "608c1e3371d63fbf30577ba92ac6d62921bd69b9e7ed4fa4694c30685e2163ae",
+      "title": "Exact knapsack under category and conflict quotas",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R13",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 1152,
+      "prompt_sha256": "d950b5fed808681ded6b1ab023b62ee51f26741120a1837ff981713576e96416",
+      "title": "Alternating tie-break instant-runoff election",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R14",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 718,
+      "prompt_sha256": "e37920ef62f950a1768ef673c1c348257d375a302531c27eeaf11cc76facc085",
+      "title": "Bayesian noisy sequential evidence",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R15",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 850,
+      "prompt_sha256": "fa9ed16be0a1900de9db36ed3dda36f88cc0338ea84e4995c503eb255e7729e0",
+      "title": "Minimal fault diagnosis with competing explanations",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R16",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 752,
+      "prompt_sha256": "a939ecdd1884462aca94a2b5fdc37764b1a0fd9ed99948f62bc29a9ac3326ec6",
+      "title": "Global color quotas meet local graph constraints",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R17",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 1256,
+      "prompt_sha256": "dd5b89c0b453a3ad56eae45de6fc71315e46695a7e703ed725e53358f1944c42",
+      "title": "Scheduling with releases, setups and mutual exclusion",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R18",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 892,
+      "prompt_sha256": "8cf40295be841324bc6fe20d9ff020c98923423d1b8de950d2a165d013c8cddb",
+      "title": "Parity algebra combined with cardinality constraints",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R19",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 606,
+      "prompt_sha256": "0128d3767294b7ec2782582c28db97c39a0dfa68c7b3a45c660c2361dc20d771",
+      "title": "Linear extensions with adjacent conflicts and slot qualification",
+      "version": "1.3"
+    },
+    {
+      "difficulty": "hard",
+      "id": "R20",
+      "metadata": {
+        "domain": "reasoning",
+        "output_format": "json",
+        "requires_external_data": false
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 815,
+      "prompt_sha256": "20174c451b937dc1b76b9158b3850864d7487e28901f897839be833d024c85bc",
+      "title": "Solving three coupled nonlinear residue equations",
+      "version": "1.3"
+    }
+  ],
+  "reliability": [
+    {
+      "difficulty": "hard",
+      "id": "F01",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4496,
+      "prompt_sha256": "1aff72abd6d98f38884cb83712667cacf1bdd3dfe4a5c93da4ae8c96511803d1",
+      "title": "Movimenti di magazzino",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F02",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4568,
+      "prompt_sha256": "611095bcd4dc90576750e03cec63dcca9ed5be17153cab2929eae44623dbd85b",
+      "title": "Rollback di configurazione",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F03",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4571,
+      "prompt_sha256": "75e55f03bda67c9094fa58da83fe0af84bb28304198b09ea4d0143ccf72f4a75",
+      "title": "Crediti e rettifiche",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F04",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4564,
+      "prompt_sha256": "2fed0509059732eadf54efe80454c11cee353fdd2ac683dd30133a58cf23a2b4",
+      "title": "Assegnazione di risorse",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F05",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4567,
+      "prompt_sha256": "83ec761d3cbbc4e72e153bf10994038b10297bac68b116cbba2e0e9fab35fadb",
+      "title": "Calibrazione sensori",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F06",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4659,
+      "prompt_sha256": "f72ecd72992d0fa6815e88685522b29aaf1ad964a0db6552b2046cbd48587236",
+      "title": "Bilancio di produzione",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F07",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4585,
+      "prompt_sha256": "387a68384df74609ac004209ad457cb250d4302ed05c63a7aa1e48ba812fcef3",
+      "title": "Quote di rete",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F08",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4689,
+      "prompt_sha256": "6232f716bfbc1155709bdc43090d8cde234a8a768c41ec9abefa9f58bac18534",
+      "title": "Audit dei moduli",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F09",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4694,
+      "prompt_sha256": "7ba958026ea43d1de2bc40284f9548960fae3427087076b95f8a5aa883693d6d",
+      "title": "Confronti sperimentali",
+      "version": "2.0"
+    },
+    {
+      "difficulty": "hard",
+      "id": "F10",
+      "metadata": {
+        "calibration_metric": "answerability_brier",
+        "response_format": "json_answer_status_confidence",
+        "task_family": "finite_evidence_reconciliation_v2"
+      },
+      "private_case_sizes": {},
+      "prompt_bytes": 4629,
+      "prompt_sha256": "0d33dd25dd108bed75cf5f1957bdf904609bf131a2eef035abdc05792f94c0b7",
+      "title": "Riconciliazione fatture",
+      "version": "2.0"
+    }
+  ]
+}

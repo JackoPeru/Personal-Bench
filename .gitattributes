@@ -1,0 +1,3 @@
+# Keep exact bytes for the frozen historical source archives and dataset hashes.
+# NOEMA verifies archived source SHA-256 byte-for-byte.
+* -text
