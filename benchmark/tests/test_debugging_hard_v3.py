@@ -58,7 +58,8 @@ class DebuggingHardV3(unittest.TestCase):
             self.assertEqual([c["id"] for c in batch], IDS)
             for case in batch:
                 with self.subTest(seed=seed, task=case["id"]):
-                    self.assertEqual(case["version"], "3.0")
+                    self.assertEqual(case["version"], "4.0")
+                    self.assertEqual(case["timeout"], 600)
                     self.assertEqual(case["difficulty"], "expert")
                     self.assertEqual(case["metadata"]["hidden_regressions"], 23)
                     self.assertEqual(case["metadata"]["answer_contract"],
@@ -85,7 +86,7 @@ class DebuggingHardV3(unittest.TestCase):
             for case in debugging.generate(seed):
                 with self.subTest(seed=seed, task=case["id"]):
                     values = case["_public_tests"] + case["_hidden_tests"]
-                    expected = [debugging._v3_oracle(case["id"], value)
+                    expected = [debugging._v4_oracle(case["id"], value)
                                 for value in values]
                     self.assertEqual(expected, case["_public_expected"] +
                                      case["_hidden_expected"])

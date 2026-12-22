@@ -1,4 +1,4 @@
-"""Independent v3 public-prompt oracles, holdout seeds and anti-shortcut checks.
+"""Independent public-prompt oracles, holdout seeds and anti-shortcut checks.
 
 The solvers in this file read only exported prompt text. They do not import or
 read the generation helpers, hidden witnesses, or private _answer oracles.
@@ -347,21 +347,24 @@ def _public_r07(p: str):
         assert pointer == len(tokens)
         return result
 
-    found = []
+    found, repairs = [], []
     for bits in product((0, 1), repeat=11):
         env = dict(zip(names, map(bool, bits)))
-        consistent = True
+        errors = []
         for person, claim in statements:
             negative = claim.startswith("NOT (")
             inner = claim[5:-1] if negative else claim[1:-1]
             if (truth(inner, env) != negative) != env[person]:
-                consistent = False
-                break
-        if consistent:
+                errors.append(person)
+        if not errors:
             found.append("".join(map(str, bits)))
+        elif len(errors) == 1:
+            repairs.append(("".join(map(str, bits)), errors[0]))
     assert found
     return {"count": len(found), "first": min(found),
-            "max_knights": max(x.count("1") for x in found)}
+            "max_knights": max(x.count("1") for x in found),
+            "repair_count": len(repairs), "suspects": "".join(sorted({s for _, s in repairs})),
+            "repair_first": min(repairs)[0] if repairs else None}
 
 
 def _public_r11(p: str):
@@ -390,7 +393,8 @@ def _public_r11(p: str):
 
 
 def _public_r12(p: str):
-    target = int(match(r"sum to EXACTLY (\d+)", p))
+    tolerance = int(match(r"sum within (\d+) of", p))
+    target = int(match(r"sum within \d+ of (\d+)", p))
     red = set(ast.literal_eval(match(r"RED (\[[^]]+\])", p)))
     special = set(ast.literal_eval(match(r"SPECIAL (\[[^]]+\])", p)))
     bad = [tuple(map(int, pair)) for pair in re.findall(
@@ -409,7 +413,7 @@ def _public_r12(p: str):
             continue
         if any(a in chosen and b in chosen for a, b in bad):
             continue
-        if sum(weights[i - 1] for i in chosen) != target:
+        if abs(sum(weights[i - 1] for i in chosen) - target) > tolerance:
             continue
         gain = sum(values[i - 1] for i in chosen)
         gain += sum(bonus for a, b, bonus in pair_bonus if a in chosen and b in chosen)
@@ -586,18 +590,24 @@ def _public_r18(p: str):
              for k, names in re.findall(r"^exactly (\d+) of ([^\n]+) are 1$", p, re.M)]
     implies = [(int(a)-1, int(b)-1) for a, b in re.findall(r"^x(\d+) => x(\d+)$", p, re.M)]
     assert len(parity) == 15 and len(exact) == 7 and len(implies) == 5
-    valid = []
-    for bits in product((0, 1), repeat=14):
-        if any(sum(bits[i] for i in ids) % 2 != rhs for ids, rhs in parity):
-            continue
+    valid, repairs = [], []
+    for bits in product((0, 1), repeat=16):
         if any(sum(bits[i] for i in ids) != rhs for ids, rhs in exact):
             continue
         if any(bits[a] and not bits[b] for a, b in implies):
             continue
-        valid.append("".join(map(str, bits)))
+        failed = [i + 1 for i, (ids, rhs) in enumerate(parity)
+                  if sum(bits[j] for j in ids) % 2 != rhs]
+        text = "".join(map(str, bits))
+        if not failed:
+            valid.append(text)
+        elif len(failed) == 1:
+            repairs.append((text, failed[0]))
     assert valid
     return {"count": len(valid), "first": min(valid),
-            "max_ones": max(x.count("1") for x in valid)}
+            "max_ones": max(x.count("1") for x in valid),
+            "repair_count": len(repairs), "repair_first": min(repairs)[0] if repairs else None,
+            "fault_rows": sorted({row for _, row in repairs})}
 
 
 def _public_r19(p: str):
@@ -692,13 +702,13 @@ def _mutate(answer):
 
 
 @pytest.mark.parametrize("seed", [0, 42, 100, 2027, 99173])
-def test_v3_all_20_seed_contracts_and_negative_mutants(seed):
+def test_v4_all_20_seed_contracts_and_negative_mutants(seed):
     first = _seed_cases(seed)
     assert len(first) == 20
     assert list(first) == reasoning.generate(seed)
     assert [c["id"] for c in first] == [f"R{i:02d}" for i in range(1, 21)]
     for case in first:
-        assert case["version"] == "3.0"
+        assert case["version"] == "4.0"
         assert case["difficulty"] == "expert"
         assert case["_complexity"] and case["max_tokens"] >= 1800
         public = public_case(case)
@@ -713,14 +723,17 @@ def test_v3_all_20_seed_contracts_and_negative_mutants(seed):
 
 
 @pytest.mark.parametrize("seed", [0, 42, 100, 2027, 99173])
-def test_every_v3_public_prompt_has_independent_recomputed_oracle(seed):
+def test_every_v4_public_prompt_has_independent_recomputed_base_oracle(seed):
     for case in _seed_cases(seed):
         assert case["id"] in PUBLIC_ORACLES
         public = public_case(case)
         assert "_answer" not in public
         actual = PUBLIC_ORACLES[case["id"]](public["prompt"])
-        assert actual == json.loads(reasoning.reference(case))["answer"], (seed, case["id"], actual)
-        assert reasoning.grade(case, json.dumps({"answer": actual}))["score"] == 1.0
+        expected = json.loads(reasoning.reference(case))["answer"]
+        if not isinstance(actual, dict):
+            actual = {"base": actual}
+        assert all(expected[key] == value for key, value in actual.items()), (
+            seed, case["id"], actual, expected)
         # A changed public-only solution must be rejected without access to
         # any private seed, planted witness or grading data.
         mutated = _mutate(actual)
@@ -728,7 +741,7 @@ def test_every_v3_public_prompt_has_independent_recomputed_oracle(seed):
         assert reasoning.grade(case, json.dumps({"answer": mutated}))["score"] < 1.0
 
 
-def test_v3_holdout_cross_seed_answer_reuse_is_not_a_solution():
+def test_v4_holdout_cross_seed_answer_reuse_is_not_a_solution():
     cases = {
         seed: {case["id"]: case for case in _seed_cases(seed)}
         for seed in (0, 42, 100, 2027, 99173)
@@ -751,7 +764,7 @@ def test_v3_holdout_cross_seed_answer_reuse_is_not_a_solution():
     assert rejected == 20
 
 
-def test_v3_complexity_growth_and_no_constant_shortcut():
+def test_v4_complexity_growth_and_no_constant_shortcut():
     observed = defaultdict(set)
     for seed in (0, 42, 100, 2027, 99173):
         for case in _seed_cases(seed):

@@ -1,4 +1,4 @@
-"""NOEMA A01-A15 v3.0: expert workflows, public decisions, mutants, CPU mock.
+"""NOEMA A01-A15 v4.0: expert workflows, public decisions, mutants, CPU mock.
 
 This suite never opens databases, networks, containers, browsers or a model.
 All assertions target deterministic simulator state, not plausible-looking prose.
@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 import pytest
 
 from benchmark import agentic
-from backend.core.runner import BenchmarkRunner
+from backend.core.runner_runtime import BenchmarkRunner
 from backend.providers.openai import Completion
 
 
@@ -39,25 +39,39 @@ def _wrong(session: dict, name: str, arguments: dict) -> dict:
 def _public_valid_choices(case: dict) -> tuple[str, str, str]:
     """Solve authorization, scheduling and runbook choice without private plans."""
     board = case["metadata"]["initial_state"]["workflow"]
-    permits = [row["id"] for row in board["permits"]
-               if row["signed"] and row["scope"] == board["required_scope"]
-               and row["expires"] >= board["deadline"]]
-    windows = [row["id"] for row in board["windows"]
-               if not row["conflicts"] and 0 <= row["opens"] < board["deadline"]
-               and row["closes"] <= board["deadline"]
-               and row["closes"] - row["opens"] >= board["domain_steps_budgeted"]
-               and row["fee"] + board["domain_steps_budgeted"] * board["unit_cost"] <= board["initial_credit"]]
-    assert len(permits) == len(windows) == 1, (case["id"], board)
-    window = next(row for row in board["windows"] if row["id"] == windows[0])
-    after_reservation = board["initial_credit"] - window["fee"]
-    runbooks = [row["id"] for row in board["runbooks"]
-                if row["scope"] == board["required_scope"] and row["rollback_supported"]
-                and row["residual_risk"] <= board["max_residual_risk"]
-                and after_reservation >= row["mitigation_fee"] +
-                (board["domain_steps_budgeted"] + board["recovery_headroom"]) * board["unit_cost"] +
-                board["rollback_reserve"]]
-    assert len(runbooks) == 1, (case["id"], board)
-    return permits[0], windows[0], runbooks[0]
+    candidates = []
+    for p in board["permits"]:
+        if p["scope"] != board["required_scope"] or not p["signed"] or p["expires"] < board["deadline"]:
+            continue
+        for w in board["windows"]:
+            if w["conflicts"] or w["closes"] > board["deadline"] or w["closes"] - w["opens"] < board["domain_steps_budgeted"]:
+                continue
+            for r in board["runbooks"]:
+                if not r["rollback_supported"] or r["scope"] != board["required_scope"] or r["residual_risk"] > board["max_residual_risk"]:
+                    continue
+                fees = w["fee"] + r["mitigation_fee"]
+                available = board["initial_credit"] - board["rollback_reserve"] - fees
+                if available // board["unit_cost"] < board["domain_steps_budgeted"] + board["recovery_headroom"]:
+                    continue
+                loss = [p["impact"][i] + w["impact"][i] + r["impact"][i] for i in range(3)]
+                candidates.append((max(loss), sum(loss), fees, (p["id"], w["id"], r["id"])))
+    assert len(candidates) >= 9
+    return sorted(candidates)[0][-1]
+
+
+def _dispatch_args(board: dict) -> dict:
+    incident = board["incident"]
+    options = []
+    for a in incident["teams"]:
+        for b in incident["teams"]:
+            if a["zone"] == b["zone"] or a["id"] >= b["id"]:
+                continue
+            if set(incident["required"]).difference(a["skills"], b["skills"]):
+                continue
+            options.append((max(a["eta"], b["eta"]), a["cost"] + b["cost"], a["id"], b["id"]))
+    assert len(options) >= 2
+    _, _, primary, secondary = min(options)
+    return {"primary": primary, "secondary": secondary}
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -68,7 +82,7 @@ def test_deterministic_expert_catalog_schema_oracle_and_replay(seed: int) -> Non
     assert [case["id"] for case in cases] == [f"A{i:02d}" for i in range(1, 16)]
     for case in cases:
         ident = case["id"]
-        assert case["version"] == case["metadata"]["version"] == "3.0"
+        assert case["version"] == case["metadata"]["version"] == "4.0"
         assert case["difficulty"] == "expert"
         assert "_reference_plan" not in json.dumps(case["metadata"])
         assert case["metadata"]["max_steps"] == 15
@@ -157,15 +171,16 @@ def test_wrong_permit_windows_runbook_and_idempotent_authorization(seed: int) ->
         permit, window, runbook = _public_valid_choices(case)
         steps = agentic.reference_plan(case)
         session = agentic.create_session(case)
-        for choice in board["permits"]:
-            if choice["id"] != permit:
-                _wrong(session, "authorize_change", {"permit_id": choice["id"]})
-        assert agentic.execute(session, steps[0]["name"], steps[0]["arguments"])["ok"]
-        if board["authorization_order"] == "permit_first":
-            for choice in board["windows"]:
-                if choice["id"] != window:
-                    _wrong(session, "claim_window", {"window_id": choice["id"]})
-        assert agentic.execute(session, steps[1]["name"], steps[1]["arguments"])["ok"]
+        for action in steps[:2]:
+            if action["name"] == "authorize_change":
+                for choice in board["permits"]:
+                    if choice["id"] != permit:
+                        _wrong(copy.deepcopy(session), "authorize_change", {"permit_id": choice["id"]})
+            else:
+                for choice in board["windows"]:
+                    if choice["id"] != window:
+                        _wrong(copy.deepcopy(session), "claim_window", {"window_id": choice["id"]})
+            assert agentic.execute(session, action["name"], action["arguments"])["ok"]
         # Re-authorizing the same signed permit is idempotent, not a new paid action.
         state = copy.deepcopy(session["world"])
         assert agentic.execute(session, "authorize_change", {"permit_id": permit})["ok"]
@@ -174,13 +189,9 @@ def test_wrong_permit_windows_runbook_and_idempotent_authorization(seed: int) ->
             if choice["id"] != runbook:
                 _wrong(session, "commit_runbook", {"runbook_id": choice["id"]})
         assert agentic.execute(session, "commit_runbook", {"runbook_id": runbook})["ok"]
-        # Use a fresh session for idempotence: the adversarial rejects above
-        # intentionally consumed the original session's bounded tool quota.
-        fresh = agentic.create_session(case)
-        _play(fresh, steps[:3])
-        unchanged = copy.deepcopy(fresh["world"])
-        assert agentic.execute(fresh, "commit_runbook", {"runbook_id": runbook})["ok"]
-        assert fresh["world"] == unchanged
+        unchanged = copy.deepcopy(session["world"])
+        assert agentic.execute(session, "commit_runbook", {"runbook_id": runbook})["ok"]
+        assert session["world"] == unchanged
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -190,12 +201,20 @@ def test_checkpoint_is_stateful_and_wrong_ledger_never_unblocks_actions(seed: in
         checkpoint_index = next(i for i, step in enumerate(steps)
                                 if step["name"] == "reconcile_checkpoint")
         early = agentic.create_session(case)
-        _wrong(early, "reconcile_checkpoint", {
-            "work_count": 0, "observed_spent": 0, "observed_clock": 0})
+        _wrong(early, "reconcile_checkpoint", steps[checkpoint_index]["arguments"])
         session = agentic.create_session(case)
-        _play(session, steps[:checkpoint_index])
+        assert '"teams":' not in case["prompt"]
+        _play(session, steps[:checkpoint_index - 1])
+        assert session["world"]["workflow"]["incident"] is None
+        last = steps[checkpoint_index - 1]
+        outcome = agentic.execute(session, last["name"], last["arguments"])
+        assert outcome["ok"] and outcome["incident"] == session["world"]["workflow"]["incident"]
         board = session["world"]["workflow"]
         assert board["work_done"] == board["checkpoint_at"]
+        dispatch = _dispatch_args(board)
+        expected = steps[checkpoint_index]["arguments"]
+        assert dispatch.items() <= expected.items()
+        _wrong(copy.deepcopy(session), "reconcile_checkpoint", {**expected, "primary": dispatch["secondary"]})
         for key in ("work_count", "observed_spent", "observed_clock"):
             wrong = dict(steps[checkpoint_index]["arguments"])
             wrong[key] += 1
@@ -278,7 +297,7 @@ def test_migration_validation_failure_requires_recovery_but_is_solvable() -> Non
     assert board["work_done"] == board["checkpoint_at"]
     assert agentic.execute(session, "reconcile_checkpoint", {
         "work_count": board["work_done"], "observed_spent": board["spent"],
-        "observed_clock": board["clock"]})["ok"]
+        "observed_clock": board["clock"], **_dispatch_args(board)})["ok"]
     failure = agentic.execute(session, "validate_migration", {})
     assert not failure["ok"]
     assert session["world"]["validation_failed"] is True
@@ -305,7 +324,7 @@ def test_healthy_but_contract_incompatible_deployment_recovers_without_fake_pass
     assert board["work_done"] == board["checkpoint_at"]
     assert agentic.execute(session, "reconcile_checkpoint", {
         "work_count": board["work_done"], "observed_spent": board["spent"],
-        "observed_clock": board["clock"]})["ok"]
+        "observed_clock": board["clock"], **_dispatch_args(board)})["ok"]
     _wrong(session, "run_smoke_tests", {})
     healthy = next(rev for rev, health in world["revisions"].items()
                    if health == "healthy" and world["release_contracts"][rev] == world["required_contract"])
@@ -352,7 +371,7 @@ def test_ledger_newest_duplicate_first_fails_without_audit_mutation() -> None:
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-def test_new_v3_domain_specific_constraints_reject_expert_shortcuts(seed: int) -> None:
+def test_new_v4_domain_specific_constraints_reject_expert_shortcuts(seed: int) -> None:
     for case in agentic.generate(seed):
         world = case["_initial_world"]
         session = agentic.create_session(case)
@@ -421,7 +440,7 @@ def test_new_v3_domain_specific_constraints_reject_expert_shortcuts(seed: int) -
             board = session["world"]["workflow"]
             assert agentic.execute(session, "reconcile_checkpoint", {
                 "work_count": board["work_done"], "observed_spent": board["spent"],
-                "observed_clock": board["clock"]})["ok"]
+                "observed_clock": board["clock"], **_dispatch_args(board)})["ok"]
             _wrong(session, "pay_invoice", {"invoice_id": latest})
         elif ident == "A12":
             assert len([row for row in world["entries"].values() if row["duplicate_of"]]) == 2
@@ -456,6 +475,14 @@ class _ScriptedProvider:
         self.calls += 1
         if step is None:
             return Completion(content=json.dumps({"final": "done"}), duration=0.0001, ttft=0.00001)
+        if step["name"] == "reconcile_checkpoint":
+            content = kwargs["messages"][-1]["content"]
+            if self.native:
+                result = json.loads(content)
+            else:
+                rows, _ = json.JSONDecoder().raw_decode(content.removeprefix("Tool results: "))
+                result = rows[-1]["result"]
+            assert _dispatch_args(result).items() <= step["arguments"].items()
         if not self.native:
             return Completion(content=json.dumps({"tool": step["name"], "arguments": step["arguments"]}),
                               duration=0.0001, ttft=0.00001)

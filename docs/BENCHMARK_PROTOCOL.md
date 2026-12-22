@@ -1,8 +1,18 @@
-# Protocollo NOEMA-100 Dataset v2.0 (hard)
+# Protocollo NOEMA-100 Dataset v4.0
 
 ## Catalogo e isolamento degli oracoli
 
-Il catalogo contiene esattamente 100 casi: R01–R20 (20), P01–P20 (20), D01–D15 (15), A01–A15 (15), L01–L15 (15), F01–F10 (10), I01–I05 (5). Ogni categoria implementa `generate(seed)`, `reference(case)`, `grade(case,response)`. La versione globale **2.0** aumenta la difficoltà dopo la saturazione osservata sulla precedente 1.2, senza cambiare la cardinalità né i contratti di API. La versione specifica di ciascun caso cambia quando viene modificato il comportamento. Le versioni 1.0, 1.1 e 1.2 rimangono storiche, con i rispettivi manifest archiviati.
+Il catalogo contiene esattamente 100 casi: R01–R20 (20), P01–P20 (20), D01–D15 (15), A01–A15 (15), L01–L15 (15), F01–F10 (10), I01–I05 (5). Ogni categoria implementa `generate(seed)`, `reference(case)`, `grade(case,response)`. Il dataset v4.0 mantiene gli ID per tracciare la copertura. Ogni confronto di punteggi richiede la stessa versione e lo stesso hash.
+
+R01–R20 richiedono anche di analizzare una variazione del problema. Per esempio, in R02 si calcolano i costi minimi di due scenari di domanda e si sceglie un unico turno di lavoro che minimizzi lo scarto peggiore dai due minimi. Nelle prove F01–F10 il modello deve documentare perché i dati consentono una risposta univoca, lasciano più possibilità o risultano incompatibili.
+
+L01–L15 mantengono le fasce nominali da 8k a 64k token. Il modello ricostruisce le fonti valide alla data indicata e applica due piani su copie indipendenti. Per ciascun piano deve indicare la regola e l'azione selezionate a ogni passo, oppure `null` se nessuna regola è applicabile. Ogni esito vale il 20%, ogni sequenza esatta vale il 20% e la scelta del piano vincente vale il restante 20%.
+
+Anche I01–I05 richiedono due esiti. Il valutatore assegna il 40% alla correttezza strutturale e dei valori, il 40% alle differenze corrette tra i due piani e il 20% alla scelta finale.
+
+Nelle simulazioni A01–A15 il modello deve scegliere una combinazione ammissibile di permesso, finestra e piano che minimizzi l'impatto nel caso peggiore. A metà lavoro lo strumento restituisce un incidente. Il modello deve selezionare due squadre di zone diverse che coprano le competenze richieste, ottimizzando tempo e costo, e riconciliare il registro. Il limite è di 15 turni. La verifica usa lo stato simulato.
+
+Per P01–P20 e D01–D15 il timeout predefinito della richiesta al modello è 600 secondi. Il limite di esecuzione nella sandbox è rispettivamente di 6 e 8 secondi. Gli override del tempo di generazione agiscono sulla richiesta al modello. Ogni prova P contiene 20 input privati. Il generatore limita a cinque le occorrenze della stessa risposta attesa per evitare che una costante risolva la maggioranza degli input.
 
 Ogni caso include ID stabile, titolo, difficoltà, versione, seed, prompt, token budget, timeout, criteri/metadati e oracoli privati. La serializzazione pubblica usa un elenco esplicito di chiavi ammesse. Le prove di programmazione e debugging includono esempi pubblici e test nascosti. Le simulazioni agentiche verificano lo stato finale.
 

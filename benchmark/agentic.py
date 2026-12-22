@@ -18,6 +18,7 @@ The runner owns the mutable session; send only tool results to the model.
 from __future__ import annotations
 
 import copy
+from itertools import combinations, product
 import json
 import random
 from typing import Any
@@ -47,7 +48,7 @@ _SCENARIOS = (
     "budget", "ledger", "access", "delivery", "laboratory",
 )
 
-_VERSION = "3.0"
+_VERSION = "4.0"
 # Every workflow must fit the runner's 15-turn native/JSON agent budget. A
 # handful of tool failures can be recovered within the simulator operation cap.
 _MAX_TURNS = 15
@@ -140,7 +141,7 @@ _TOOLS: dict[str, dict[str, dict[str, Any]]] = {
     },
     "A10": {
         "inspect_state": _spec("Inspect active key, service and rotation progress."),
-        "create_key": _spec("Generate the next simulated service credential.", label=_str("Credential label")),
+        "create_key": _spec("Generate the next simulated service credential.", label=_str("Credential label", choices=["production-rotation"])),
         "grant_key_scope": _spec("Grant one required least-privilege scope to the new key.", key_id=_str("Credential identifier"), scope=_str("Permission scope", choices=["read", "write", "rotate"])),
         "switch_key": _spec("Move the service to an issued credential.", key_id=_str("Credential identifier")),
         "probe_auth": _spec("Verify that authentication works with the active credential."),
@@ -196,11 +197,61 @@ _CONTROL_TOOLS = {
     "reconcile_checkpoint": _spec("At the prescribed work midpoint, reconcile work count, charged credits and clock before further changes.",
                                   work_count=_int("Successfully completed domain operations"),
                                   observed_spent=_int("Total reserved, mitigated and execution credits"),
-                                  observed_clock=_int("Current simulated execution clock")),
+                                  observed_clock=_int("Current simulated execution clock"),
+                                  primary=_str("Lexicographically smaller response team ID"),
+                                  secondary=_str("Lexicographically larger response team ID")),
     "finalize_audit": _spec("Reconcile all domain goals, consumed credits, and temporal limits before closing the change."),
 }
 for _definitions in _TOOLS.values():
     _definitions.update(copy.deepcopy(_CONTROL_TOOLS))
+
+
+def _optimal_controls(board: dict) -> tuple[str, str, str]:
+    """Choose one feasible portfolio minimizing the worst combined incident impact."""
+    scope = board["required_scope"]
+    steps = board["domain_steps_budgeted"]
+    reserved = (steps + board["recovery_headroom"]) * board["unit_cost"] + board["rollback_reserve"]
+    choices = []
+    for permit, window, book in product(board["permits"], board["windows"], board["runbooks"]):
+        if not permit["signed"] or permit["scope"] != scope or permit["expires"] < board["deadline"]:
+            continue
+        if window["conflicts"] or window["closes"] > board["deadline"] or window["closes"] - window["opens"] < steps:
+            continue
+        if book["scope"] != scope or not book["rollback_supported"] or book["residual_risk"] > board["max_residual_risk"]:
+            continue
+        fees = window["fee"] + book["mitigation_fee"]
+        if reserved + fees > board["initial_credit"]:
+            continue
+        impacts = [sum(column) for column in zip(permit["impact"], window["impact"], book["impact"])]
+        ids = (permit["id"], window["id"], book["id"])
+        choices.append((max(impacts), sum(impacts), fees, ids))
+    return min(choices)[-1]
+
+
+def _dispatch(rng: random.Random) -> dict:
+    """Two independent responders must jointly cover the incident revealed at midpoint."""
+    skills = ["triage", "recovery", "audit", "routing", "isolation", "telemetry"]
+    required = rng.sample(skills, 4)
+    teams = []
+    for index, number in enumerate(rng.sample(range(100, 999), 8)):
+        # Two disjoint pairs guarantee competing solutions, even on unusual seeds.
+        covers = required[index % 2::2] if index < 4 else rng.sample(skills, 3)
+        teams.append({"id": f"T{number}", "skills": sorted(covers),
+                      "zone": index % 3, "eta": rng.randint(1, 8), "cost": rng.randint(1, 9)})
+    rng.shuffle(teams)
+    return {"required": required, "teams": teams}
+
+
+def _responders(event: dict) -> tuple[str, str]:
+    pairs = []
+    for first, second in combinations(event["teams"], 2):
+        if first["zone"] == second["zone"]:
+            continue
+        if not set(event["required"]).issubset(first["skills"] + second["skills"]):
+            continue
+        ids = tuple(sorted((first["id"], second["id"])))
+        pairs.append((max(first["eta"], second["eta"]), first["cost"] + second["cost"], ids))
+    return min(pairs)[-1]
 
 
 def _control_board(index: int, rng: random.Random, work_steps: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -220,7 +271,7 @@ def _control_board(index: int, rng: random.Random, work_steps: int) -> tuple[dic
     scope = _SCENARIOS[index - 1]
     # Never encode the right choice in a stable suffix. IDs and display order
     # vary independently; agents must evaluate the visible constraints.
-    identifiers = rng.sample(range(1000, 9999), 9)
+    identifiers = rng.sample(range(1000, 9999), 13)
     windows = [
         {"id": f"WIN-{identifiers[0]}", "opens": start - 3, "closes": deadline - 1,
          "fee": max(1, fee - 1), "conflicts": ["parallel-change"]},
@@ -240,7 +291,7 @@ def _control_board(index: int, rng: random.Random, work_steps: int) -> tuple[dic
         {"id": f"AUTH-{identifiers[8]}", "scope": scope, "signed": True, "expires": deadline + 5},
     ]
     risk_cap = rng.randint(2, 5)
-    runbook_ids = rng.sample(range(1000, 9999), 4)
+    runbook_ids = rng.sample(range(1000, 9999), 6)
     runbooks = [
         {"id": f"RB-{runbook_ids[0]}", "scope": scope, "residual_risk": risk_cap + 1,
          "rollback_supported": True, "mitigation_fee": 1},
@@ -251,8 +302,15 @@ def _control_board(index: int, rng: random.Random, work_steps: int) -> tuple[dic
         {"id": f"RB-{runbook_ids[3]}", "scope": scope, "residual_risk": risk_cap,
          "rollback_supported": True, "mitigation_fee": risk_fee},
     ]
-    valid_runbook_id = runbooks[3]["id"]
-    valid_window_id, valid_permit_id = windows[2]["id"], permits[3]["id"]
+    for offset in range(2):
+        permits.append({**permits[3], "id": f"AUTH-{identifiers[9 + offset]}"})
+        windows.append({**windows[2], "id": f"WIN-{identifiers[11 + offset]}",
+                        "opens": start + offset, "closes": deadline,
+                        "fee": fee + offset - 1})
+        runbooks.append({**runbooks[3], "id": f"RB-{runbook_ids[4 + offset]}",
+                         "mitigation_fee": risk_fee + offset})
+    for row in permits + windows + runbooks:
+        row["impact"] = rng.sample(range(1, 10), 3)
     rng.shuffle(windows)
     rng.shuffle(permits)
     rng.shuffle(runbooks)
@@ -267,9 +325,10 @@ def _control_board(index: int, rng: random.Random, work_steps: int) -> tuple[dic
         "checkpoint_at": max(1, work_steps // 2), "checkpoint_reconciled": False,
         "initial_credit": credit, "credit_remaining": credit,
         "reserved_window": None, "approved_permit": None,
-        "active_runbook": None,
+        "active_runbook": None, "incident": None, "responders": [],
         "work_done": 0, "spent": 0, "audit_complete": False,
     }
+    valid_permit_id, valid_window_id, valid_runbook_id = _optimal_controls(control)
     claim = {"name": "claim_window", "arguments": {"window_id": valid_window_id}}
     authorize = {"name": "authorize_change", "arguments": {"permit_id": valid_permit_id}}
     approvals = [authorize, claim] if before else [claim, authorize]
@@ -322,8 +381,8 @@ def _build_world(index: int, rng: random.Random) -> tuple[dict[str, Any], str, l
         op("run_healthcheck")
         op("run_smoke_tests")
         op("close_incident")
-        goal = ("Select a healthy revision satisfying BOTH active API major and database schema contract; "
-                "a healthy but incompatible rollback is unsafe. Run health and integration smoke tests.")
+        goal = ("Select a healthy revision satisfying BOTH active API major and database schema contract. "
+                "Run health and integration smoke tests, then close the incident.")
     elif index == 3:
         day = rng.choice(["Tue", "Wed", "Thu"])
         slot0 = f"{day} 09:00"
@@ -363,7 +422,7 @@ def _build_world(index: int, rng: random.Random) -> tuple[dict[str, Any], str, l
         op("verify_escalation", ticket_id=pid)
         op("mark_triaged", ticket_id=pid)
         goal = ("Merge only the documented matching duplicate; derive severity from "
-                "failures_per_min × regions_affected against critical_impact_threshold, "
+                "failures_per_min × regions_affected (P1 at or above critical_impact_threshold, P2 below), "
                 "route to the affected service, verify escalation, then triage.")
     elif index == 5:
         rows = []
@@ -440,7 +499,7 @@ def _build_world(index: int, rng: random.Random) -> tuple[dict[str, Any], str, l
             op("activate_node", node_id=target)
         op("close_incident")
         goal = ("Recover faulty nodes in descending customer-impact blast radius, preserve "
-                "quorum by activating and probing one before draining the next, then close the incident.")
+                "quorum by restarting, probing and activating one before draining the next, then close the incident.")
     elif index == 8:
         names = ["extract", "transform", "index", "publish"]
         failed_index = rng.choice([1, 2])
@@ -577,8 +636,9 @@ def _build_world(index: int, rng: random.Random) -> tuple[dict[str, Any], str, l
             op("test_access", user_id=uid, resource="billing", expected="deny")
             op("certify_roles", user_id=uid)
         goal = ("Apply individual least-privilege policies for two contractors with DIFFERENT "
-                "entitlements (reviewer vs viewer). Avoid duplicate grants, eliminate admin, "
-                "test expected per-resource allow/deny independently, certify each and leave staff unchanged.")
+                "entitlements. Provision required roles before removing admin. Only reviewers may "
+                "read reports, neither role may use billing. Test both resources for each contractor "
+                "after the change, certify each and leave staff unchanged.")
     elif index == 14:
         pids = [f"PKG-{rng.randint(lo, lo + 299)}" for lo in (1000, 5000)]
         lockers = [f"L-{rng.randint(lo, lo + 9)}" for lo in (10, 30, 50, 70)]
@@ -640,12 +700,15 @@ def generate(seed: int) -> list[dict[str, Any]]:
         world, goal, plan = _build_world(index, random.Random(case_seed))
         workflow, approvals = _control_board(index, random.Random(case_seed ^ 0x724E3F), len(plan))
         world["workflow"] = workflow
+        incident = _dispatch(random.Random(case_seed ^ 0x4AFF))
+        primary, secondary = _responders(incident)
         midpoint = workflow["checkpoint_at"]
         window_id = next(a for a in approvals if a["name"] == "claim_window")["arguments"]["window_id"]
         selected_window = next(w for w in workflow["windows"] if w["id"] == window_id)
         runbook_id = next(a for a in approvals if a["name"] == "commit_runbook")["arguments"]["runbook_id"]
         selected_runbook = next(r for r in workflow["runbooks"] if r["id"] == runbook_id)
         checkpoint = {"name": "reconcile_checkpoint", "arguments": {
+            "primary": primary, "secondary": secondary,
             "work_count": midpoint,
             "observed_spent": selected_window["fee"] + selected_runbook["mitigation_fee"] +
                               midpoint * workflow["unit_cost"],
@@ -665,13 +728,27 @@ def generate(seed: int) -> list[dict[str, Any]]:
             "prompt": (
                 f"Scenario {identifier}: {title}.\nGoal: {goal}\n"
                 f"Initial simulated state: {initial_json}\n"
-                f"Maximum tool operations: {max_operations}. "
+                f"Maximum {_MAX_TURNS} turns and {max_operations} tool operations. "
                 "The work requires a signed permit, a conflict-free time window, and a "
                 "reversible, risk-compliant runbook. Follow the workflow board's authorization "
                 "order, credit/rollback reserve, deadline, and operation-duration constraints. "
+                "Plan the three controls JOINTLY before acting. Permit must match scope and cover "
+                "the deadline (expires >= deadline). Window must close by deadline and fit "
+                "domain_steps_budgeted (closes - opens >= that count). "
+                "Runbook must match scope, support rollback and respect max_residual_risk. "
+                "Window fee + mitigation_fee + unit_cost*(domain_steps_budgeted + recovery_headroom) "
+                "+ rollback_reserve must fit initial_credit. Among feasible triples sum impact vectors "
+                "componentwise. Minimize in order: largest component, sum of components, total fees, "
+                "then the lexicographic tuple (permit ID, window ID, runbook ID). Only selections from "
+                "this optimal triple are authorized. Clock starts at the selected opening. Each successful "
+                "domain action adds one tick and unit_cost. Controls cost only the two listed fees. "
                 "Exactly when workflow.work_done reaches workflow.checkpoint_at, reconcile "
                 "the checkpoint using total charged credits, the work count, and the clock "
-                "before executing any further domain operation. Incorrect or premature "
+                "before executing any further domain operation. That last action reveals an incident "
+                "in the tool result. At reconciliation dispatch two teams from different zones whose "
+                "combined skills cover all required skills. Minimize in order: later ETA, sum of team "
+                "costs, sorted team ID pair lexicographically. Submit smaller ID first. Team costs and "
+                "ETAs rank teams only and do not affect the workflow ledger. Incorrect or premature "
                 "reconciliation cannot authorize subsequent work. Domain changes can be "
                 "irreversible; choose a safe dependency order and recover from failed steps. "
                 "After reaching all operational goals, finalize the audit to certify the state. "
@@ -683,11 +760,12 @@ def generate(seed: int) -> list[dict[str, Any]]:
                 "or {\"final\":\"done\"} when finished. Wait for the result of each tool "
                 "before selecting another operation."
             ),
-            "max_tokens": 2000, "timeout": 180,
+            "max_tokens": 2000, "timeout": 600,
             "metadata": {"scenario": scenario, "version": _VERSION, "mode": "stateful_simulation",
                          "max_operations": max_operations, "max_steps": _MAX_TURNS, "goal": goal,
                          "initial_state": copy.deepcopy(world)},
             "_initial_world": copy.deepcopy(world),
+            "_incident": incident,
             "_reference_plan": plan,
         })
     return result
@@ -718,6 +796,8 @@ def create_session(case: dict[str, Any]) -> dict[str, Any]:
     """Create an isolated, JSON-serializable simulation for the runner."""
     _require_case(case)
     return {"case_id": case["id"], "world": copy.deepcopy(case["_initial_world"]),
+            "incident": copy.deepcopy(case["_incident"]),
+            "controls": list(_optimal_controls(case["_initial_world"]["workflow"])),
             "operations_used": 0, "max_operations": int(case["metadata"]["max_operations"]),
             "baseline_checks": _milestones(case["id"], case["_initial_world"]),
             "history": []}
@@ -780,10 +860,12 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
             outcome = {"ok": True, "message": "Current simulated state", "observation": copy.deepcopy(session["world"])}
         else:
             try:
+                board = session["world"]["workflow"]
+                incident = None
                 if name in _CONTROL_TOOLS:
-                    message = _apply_control(session["world"], session["case_id"], name, args)
+                    message = _apply_control(session["world"], session["case_id"], name, args, session["controls"])
                 else:
-                    board = session["world"]["workflow"]
+                    _require(not board["audit_complete"], "Change audit is already closed")
                     window = _reserved_window(board)
                     _require(window is not None and board["approved_permit"] is not None and
                              board["active_runbook"] is not None,
@@ -803,7 +885,11 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
                     board["spent"] += board["unit_cost"]
                     board["credit_remaining"] -= board["unit_cost"]
                     board["work_done"] += 1
+                    if board["work_done"] == board["checkpoint_at"]:
+                        incident = board["incident"] = session["incident"]
                 outcome = {"ok": True, "message": message}
+                if incident is not None:
+                    outcome["incident"] = copy.deepcopy(incident)
             except _ActionError as exc:
                 outcome = {"ok": False, "error": "precondition_failed", "message": str(exc)}
 
@@ -817,7 +903,8 @@ def _reserved_window(board: dict[str, Any]) -> dict[str, Any] | None:
     return next((w for w in board["windows"] if w["id"] == board["reserved_window"]), None)
 
 
-def _apply_control(world: dict[str, Any], identifier: str, name: str, arg: dict[str, Any]) -> str:
+def _apply_control(world: dict[str, Any], identifier: str, name: str, arg: dict[str, Any],
+                   controls: list[str]) -> str:
     """Apply irreversible execution and credit controls with recoverable gates."""
     board = world["workflow"]
     _require(not board["audit_complete"], "Change audit is already closed")
@@ -827,6 +914,7 @@ def _apply_control(world: dict[str, Any], identifier: str, name: str, arg: dict[
         _require(permit["signed"] and permit["scope"] == board["required_scope"],
                  "Permit is unsigned or has the wrong operational scope")
         _require(permit["expires"] >= board["deadline"], "Permit expires before the work deadline")
+        _require(permit["id"] == controls[0], "Permit outside optimal impact portfolio")
         if board["approved_permit"] is not None:
             _require(board["approved_permit"] == permit["id"], "Change already authorized under a different permit")
             return "Permit already authorized; no extra authorization created"
@@ -850,6 +938,7 @@ def _apply_control(world: dict[str, Any], identifier: str, name: str, arg: dict[
         _require(board["credit_remaining"] >= window["fee"] +
                  board["unit_cost"] * board["domain_steps_budgeted"],
                  "Window fees and required operations exceed approved credit")
+        _require(window["id"] == controls[1], "Window outside optimal impact portfolio")
         board["credit_remaining"] -= window["fee"]
         board["spent"] += window["fee"]
         board["reserved_window"] = window["id"]
@@ -886,6 +975,7 @@ def _apply_control(world: dict[str, Any], identifier: str, name: str, arg: dict[
                     (board["domain_steps_budgeted"] + board["recovery_headroom"]))
         _require(board["credit_remaining"] >= required + board["rollback_reserve"],
                  "Runbook exceeds remaining execution credits and rollback reserve")
+        _require(candidate["id"] == controls[2], "Runbook outside optimal impact portfolio")
         board["credit_remaining"] -= candidate["mitigation_fee"]
         board["spent"] += candidate["mitigation_fee"]
         board["active_runbook"] = candidate["id"]
@@ -902,6 +992,9 @@ def _apply_control(world: dict[str, Any], identifier: str, name: str, arg: dict[
         _require(board["credit_remaining"] + board["spent"] == board["initial_credit"] and
                  board["credit_remaining"] >= board["rollback_reserve"],
                  "Budget or rollback reserve is not conserved")
+        teams = (arg["primary"], arg["secondary"])
+        _require(teams == _responders(board["incident"]), "Dispatch violates coverage, independence or optimality")
+        board["responders"] = list(teams)
         board["checkpoint_reconciled"] = True
         return "Midpoint execution, spending and clock reconciliation signed"
     if name == "finalize_audit":
@@ -1446,7 +1539,7 @@ def _access(world: dict[str, Any], name: str, arg: dict[str, Any]) -> str:
         _require(arg["role"] not in roles, "Role already granted")
         roles.append(arg["role"])
         world["tests"][uid].clear()
-        return "Reviewer role granted"
+        return f"Role {arg['role']} granted"
     if name == "revoke_role":
         _require(arg["role"] == "admin" and "admin" in roles, "Only the excess admin role can be removed")
         _require(set(world["required_roles"][uid]).issubset(roles),
@@ -1789,7 +1882,8 @@ def _milestones(identifier: str, world: dict[str, Any]) -> dict[str, bool]:
                                         selected["closes"] <= board["deadline"],
         "risk_mitigation_committed": valid_runbook,
         "midpoint_reconciled": board["checkpoint_reconciled"] and
-                               board["work_done"] >= board["checkpoint_at"],
+                               board["work_done"] >= board["checkpoint_at"] and
+                               tuple(board["responders"]) == _responders(board["incident"]),
         "budget_conserved": board["credit_remaining"] >= 0 and
                             board["credit_remaining"] + board["spent"] == board["initial_credit"],
         "rollback_reserve_preserved": board["credit_remaining"] >= board["rollback_reserve"],

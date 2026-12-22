@@ -17,7 +17,7 @@ def test_reference_sessions_and_json_schemas_across_seeds():
     for seed in range(100):
         batch = agentic.generate(seed)
         assert [case["id"] for case in batch] == [f"A{i:02d}" for i in range(1, 16)]
-        assert all(case["version"] == case["metadata"]["version"] == "3.0" for case in batch)
+        assert all(case["version"] == case["metadata"]["version"] == "4.0" for case in batch)
         for case in batch:
             schemas = agentic.tool_definitions(case)
             names = set()
@@ -135,7 +135,7 @@ def test_recovery_after_failed_migration_and_laboratory_calibration():
     session = agentic.create_session(migration)
     assert not agentic.execute(session, "create_backup", {})["ok"], "Unapproved changes must not proceed"
     plan = agentic.reference_plan(migration)
-    # v3 makes a risk-controlled runbook commitment a prerequisite for any
+    # v4 makes a risk-controlled runbook commitment a prerequisite for any
     # recovery, in addition to authorization and the time window.
     for action in plan[:3]:
         assert agentic.execute(session, action["name"], action["arguments"])["ok"]
@@ -154,7 +154,7 @@ def test_recovery_after_failed_migration_and_laboratory_calibration():
         assert agentic.execute(session, action["name"], action["arguments"])["ok"]
     assert agentic.execute(session, "apply_calibration", {"offset": 0})["ok"]
     # The wrong but syntactically legal offset uses scarce operation budget.
-    # Replaying the correct v3 reference cannot always recover the resulting
+    # Replaying the correct v4 reference cannot always recover the resulting
     # time/checkpoint state; it must not be silently certified as complete.
     for action in plan[3:]:
         if not agentic.execute(session, action["name"], action["arguments"])["ok"]:

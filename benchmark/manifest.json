@@ -8,22 +8,22 @@
     "reasoning": 20,
     "reliability": 10
   },
-  "dataset_version": "3.0",
+  "dataset_version": "4.0",
   "default_seed": 100,
   "grader_source_sha256": {
-    "agentic": "afd0f590ea208d52e15bcc6231596091710fcb85e8090baefff2329c2f563fa9",
-    "catalog_assembly": "8ee5ea6640fa58b5b9bc4993da183d8ef4bedfc6036a5dbe938fd3076d944064",
-    "debugging": "6111ab840c78ba6ccd2450e26ebc665b6414929f9a74cf752a7c5c908a0a5758",
+    "agentic": "da42598eec2cd1dd317576c5f96ed20e27766f316e6b91edcc8e788acf21e597",
+    "catalog_assembly": "2182801139ec2a7555b254f2767ebb3167c2571fa49cf9061401358aa346653a",
+    "debugging": "ab44ef0bdd44a469c7097d8bcc79bca8498df867afdd922aa5e7ccd25a580c77",
     "execution_engine": "b87878fcb618f0fd3659e90a3e7585956e2a50ec0b1ce7a53dfaa3dff29c5ee2",
-    "instruction_following": "661be22c24a23105a7f3f4bb3c3dffe183186f62f4e0a2fa89534208622583b6",
-    "long_context": "341830029e1bdab8ab263f7d333cc2513c266b57098f45bf3b55eccc94583e13",
-    "programming": "3423fecd4a6d690a295137c2c434720d8e2ef64629e8bc1d60642f66ae4ef6cf",
-    "reasoning": "944f0a17b7e368db133fbf32a552350182c3d29948e72abb5147755b222ac2fd",
-    "reliability": "2516ef4f66bc4488bdd6fbff1a302003d2e1fa07b99e263006727654ffd27aaf",
+    "instruction_following": "0c33aa01c20812e894fcf70a0412d687ce8d388551e9d51fd1ded8c2caaf8d6f",
+    "long_context": "70f48f6a055674eb635411f76a8c109a751466e08f5f6e7602f8445d8e981a36",
+    "programming": "d646a0656aff138585955a4406a55808a29ed55aaae9b62a3e9e79ca5cddb420",
+    "reasoning": "0621e9210f41c11bb7810a817d4580d0a6e25f1d7b6dcb73902d431691d9a7ac",
+    "reliability": "93821940c57193ae17b27e33eef355fd91ba2552de03e92160671e8dd7116244",
     "resource_serialization": "91c28b7be3a8df8a8acb78f8102639afc2be74df781deb68000d14c140221f09",
     "sandbox_runner": "8ea381bab2e333701710aa5ae1dbbf942ed3b474f91bfe96696e654a26b328f8",
     "scoring_engine": "9e10c89801a889359054755e532a0af012c60137e344158db72630d8521581e0"
   },
   "name": "NOEMA-100",
-  "sha256": "60a98cbacee04e1a11cb26d8caa253a2adfabac2f38ceb017533735f0a3267ef"
+  "sha256": "c0e8729c26518916ec2f0faa891ebea1e8f79d9a56cc602f6c1b51e7be8dc75e"
 }

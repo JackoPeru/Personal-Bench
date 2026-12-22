@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import heapq
+import inspect
 import json
 import random
 import re
@@ -23,7 +24,8 @@ from collections import deque
 from typing import Any
 
 
-_VERSION = "3.0"
+_VERSION = "4.0"
+_SANDBOX_TIMEOUT = 8
 _CATEGORY = "debugging"
 _PUBLIC_TESTS = 3
 _HIDDEN_TESTS = 23
@@ -92,7 +94,7 @@ def _build_case(spec: dict[str, Any], seed: int) -> dict[str, Any]:
         "seed": seed,
         "prompt": prompt,
         "max_tokens": 5200,
-        "timeout": 8,
+        "timeout": 600,
         "metadata": {
             "language": "python",
             "task_type": "executable_debugging",
@@ -205,7 +207,7 @@ def grade(case: dict[str, Any], response: str) -> dict[str, Any]:
          "expected": json.dumps(outputs, sort_keys=True, ensure_ascii=False, separators=(",", ":"))}
         for inputs, outputs in groups
     ]
-    result = _run_candidate(source, cases, int(case["timeout"]))
+    result = _run_candidate(source, cases, _SANDBOX_TIMEOUT)
     if not isinstance(result, dict):
         return {"score": None, "status": "benchmark_error",
                 "details": "Sandbox returned an invalid result."}
@@ -1397,3 +1399,1131 @@ _V3_TASKS.update({
 })
 
 _install_v3_specs()
+
+
+def _v4_d01(t):
+    values = sorted(t["values"])
+    result = []
+    for op in t["operations"]:
+        kind = op["op"]
+        if kind == "add":
+            values.append(op["x"])
+            values.sort()
+        elif kind == "remove":
+            if op["x"] in values:
+                values.remove(op["x"])
+        elif kind == "shift":
+            values = [x + op["delta"] for x in values]
+        elif kind == "scale":
+            values = sorted(x * op["factor"] for x in values)
+        elif kind == "rank":
+            result.append(sum(x < op["x"] for x in values))
+        elif kind == "sum":
+            result.append(sum(x for x in values if op["lo"] <= x <= op["hi"]))
+        else:
+            k = op["k"]
+            result.append(values[k] if 0 <= k < len(values) else None)
+    return result
+
+
+def _v4_d02(t):
+    balances = t["opening"].copy()
+    rejected, frames, result = 0, [], []
+    for op in t["operations"]:
+        kind = op["op"]
+        if kind == "begin":
+            frames.append((balances.copy(), rejected))
+        elif kind == "rollback":
+            balances, rejected = frames.pop()
+        elif kind == "commit":
+            frames.pop()
+        elif kind == "transfer":
+            src, dst, amount = op["src"], op["dst"], op["amount"]
+            if balances[src] < amount:
+                rejected += 1
+            else:
+                balances[src] -= amount
+                balances[dst] += amount
+        else:
+            result.append([balances.copy(), rejected, len(frames)])
+    return result
+
+
+def _v4_d03(t):
+    groups = {}
+    for i, block in enumerate(t["blocks"]):
+        for raw in block:
+            value = int(raw) + t["offsets"][i]
+            key = value % t["modulus"]
+            if key not in groups:
+                groups[key] = [raw, 0, set()]
+            groups[key][1] += value
+            groups[key][2].add(i)
+    rows = [[key, total, raw, sorted(origins)]
+            for key, (raw, total, origins) in groups.items()
+            if len(origins) >= t["min_blocks"]]
+    return sorted(rows, key=lambda x: (-x[1], x[0]))[:t["take"]]
+
+
+def _v4_d04(t):
+    grid = [list(row) for row in t["grid"]]
+    h, w = len(grid), len(grid[0])
+    steps = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    if t["diagonal"]:
+        steps += [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+    def components():
+        labels, sizes = {}, []
+        for r in range(h):
+            for c in range(w):
+                if grid[r][c] != "." or (r, c) in labels:
+                    continue
+                label, todo, size = len(sizes), [(r, c)], 0
+                labels[r, c] = label
+                while todo:
+                    a, b = todo.pop()
+                    size += 1
+                    for dr, dc in steps:
+                        x, y = a + dr, b + dc
+                        if t["wrap"]:
+                            x, y = x % h, y % w
+                        if (0 <= x < h and 0 <= y < w and grid[x][y] == "."
+                                and (x, y) not in labels):
+                            labels[x, y] = label
+                            todo.append((x, y))
+                sizes.append(size)
+        return labels, sizes
+    result = []
+    for op in t["operations"]:
+        if op["op"] == "flip":
+            r, c = op["r"], op["c"]
+            grid[r][c] = "." if grid[r][c] == "#" else "#"
+        else:
+            labels, sizes = components()
+            if op["op"] == "query":
+                result.append([len(sizes), max(sizes, default=0)])
+            else:
+                a, b = tuple(op["a"]), tuple(op["b"])
+                same = a in labels and b in labels and labels[a] == labels[b]
+                result.append([same, sizes[labels[a]] if same else 0])
+    return result
+
+
+def _v4_d05(t):
+    from decimal import Decimal, ROUND_HALF_UP
+    cent = Decimal("0.01")
+    total = Decimal(t["opening"])
+    rates = {k: Decimal(v) for k, v in t["fx"].items()}
+    active, result = {}, []
+    for op in t["operations"]:
+        kind = op["op"]
+        if kind == "rate":
+            rates[op["currency"]] = Decimal(op["rate"])
+        elif kind == "post":
+            converted = (Decimal(op["amount"]) * rates[op["currency"]]).quantize(cent, rounding=ROUND_HALF_UP)
+            net = converted - Decimal(op["fee"])
+            active[op["id"]] = net
+            total += net
+        elif kind == "void":
+            total -= active.pop(op["id"], Decimal(0))
+        else:
+            rounded = total.quantize(cent, rounding=ROUND_HALF_UP)
+            result.append([format(abs(rounded) if rounded == 0 else rounded, ".2f"), len(active)])
+    return result
+
+
+def _v4_d06(t):
+    n, limit = t["n"], t["max_hops"]
+    edges = [[] for _ in range(n)]
+    for a, b, cost in t["edges"]:
+        edges[a].append((b, cost))
+    recharge, checkpoints = set(t["recharge"]), t["checkpoints"]
+    first = int(bool(checkpoints) and checkpoints[0] == t["start"])
+    states = {(t["start"], False, first): (0, 1)}
+    best = None
+    mod = 1000000007
+    for hops in range(limit + 1):
+        for (v, used, progress), (cost, ways) in states.items():
+            if v == t["end"] and progress == len(checkpoints):
+                candidate = cost, hops
+                if best is None or candidate < best[:2]:
+                    best = (*candidate, ways)
+                elif candidate == best[:2]:
+                    best = (*candidate, (best[2] + ways) % mod)
+        following = {}
+        for (v, used, progress), (cost, ways) in states.items():
+            for w, toll in edges[v]:
+                next_progress = progress + int(progress < len(checkpoints) and checkpoints[progress] == w)
+                for discount in range(1 if used else 2):
+                    key = w, (used or bool(discount)) and w not in recharge, next_progress
+                    value = cost + (toll // 2 if discount else toll)
+                    old = following.get(key)
+                    if old is None or value < old[0]:
+                        following[key] = value, ways
+                    elif value == old[0]:
+                        following[key] = value, (old[1] + ways) % mod
+        states = following
+    return list(best) if best is not None else None
+
+
+def _v4_d07(t):
+    def invoice(price, tiers):
+        remaining, previous, tax = abs(price), 0, 0
+        for upper, rate in tiers:
+            size = remaining if upper is None else min(remaining, upper - previous)
+            tax += size * rate // 100
+            remaining -= size
+            if not remaining:
+                break
+            previous = upper
+        return price + (tax if price >= 0 else -tax)
+    result = []
+    for query in t["queries"]:
+        rate = t["initial"][query["zone"]]
+        latest = None
+        for update in t["updates"]:
+            if update["zone"] == query["zone"] and update["at"] <= query["at"]:
+                if latest is None or update["at"] >= latest:
+                    latest, rate = update["at"], update["tiers"]
+        result.append([invoice(price, rate) for price in query["prices"]])
+    return result
+
+
+def _v4_d08(t):
+    from datetime import datetime, timedelta, timezone
+    def parse(s):
+        return datetime.fromisoformat(s).astimezone(timezone.utc)
+    lo, hi = map(parse, t["clip"])
+    events = {lo: [], hi: []}
+    for window in t["windows"]:
+        a = parse(window["start"])
+        b = a + timedelta(seconds=window["seconds"])
+        a, b = max(a, lo), min(b, hi)
+        if a < b:
+            key = (window["kind"], window["source"])
+            events.setdefault(a, []).append((key, 1))
+            events.setdefault(b, []).append((key, -1))
+    active, result, previous = {}, [], None
+    for point in sorted(events):
+        allowed = sum(count > 0 for (kind, _), count in active.items() if kind == "allow")
+        blocked = any(count > 0 for (kind, _), count in active.items() if kind == "block")
+        if previous is not None and previous < point and allowed >= t["k"] and not blocked:
+            if result and result[-1][1] == previous:
+                result[-1][1] = point
+            else:
+                result.append([previous, point])
+        for key, delta in events[point]:
+            active[key] = active.get(key, 0) + delta
+        previous = point
+    return [[a.strftime("%Y-%m-%dT%H:%M:%SZ"), b.strftime("%Y-%m-%dT%H:%M:%SZ")]
+            for a, b in result]
+
+
+def _v4_d09(t):
+    import unicodedata
+    from collections import OrderedDict
+    def key(word):
+        return unicodedata.normalize("NFC", word).casefold()
+    cache, result = OrderedDict(), []
+    for op in t["operations"]:
+        now = op["at"]
+        for k in list(cache):
+            if cache[k][1] <= now:
+                del cache[k]
+        kind = op["op"]
+        if kind == "add":
+            k = key(op["word"])
+            cache[k] = (op["word"], now + op["ttl"])
+            cache.move_to_end(k)
+            if len(cache) > t["capacity"]:
+                cache.popitem(last=False)
+        elif kind == "get":
+            k = key(op["word"])
+            if k in cache:
+                cache.move_to_end(k)
+                result.append(cache[k][0])
+            else:
+                result.append(None)
+        elif kind == "remove":
+            cache.pop(key(op["word"]), None)
+        else:
+            result.append([list(value) for value in cache.values()])
+    return result
+
+
+def _v4_d10(t):
+    from collections import deque, Counter
+    window, result = deque(), []
+    for value, weight in t["values"]:
+        window.append((value, weight))
+        if len(window) > t["window"]:
+            window.popleft()
+        counts = Counter()
+        for x, w in window:
+            counts[x] += w
+        total = sum(counts.values())
+        accumulated = 0
+        for x in sorted(counts):
+            accumulated += counts[x]
+            if accumulated * 2 >= total:
+                median = x
+                break
+        result.append([total, median, len(counts),
+                       sum(abs(x - median) * w for x, w in counts.items())])
+    return result
+
+
+def _v4_d11(t):
+    result = []
+    for k, lo, hi in t["queries"]:
+        events = {lo: [], hi + 1: []}
+        for layer, intervals in enumerate(t["layers"] + [t["blocked"]]):
+            for a, b in intervals:
+                a, b = max(a, lo), min(b, hi)
+                if a <= b:
+                    events.setdefault(a, []).append((layer, 1))
+                    events.setdefault(b + 1, []).append((layer, -1))
+        counts = [0] * (len(t["layers"]) + 1)
+        previous, runs = None, []
+        for point in sorted(events):
+            if previous is not None and not counts[-1] and sum(x > 0 for x in counts[:-1]) >= k:
+                if runs and runs[-1][1] + 1 == previous:
+                    runs[-1][1] = point - 1
+                else:
+                    runs.append([previous, point - 1])
+            for layer, delta in events[point]:
+                counts[layer] += delta
+            previous = point
+        result.append(runs)
+    return result
+
+
+def _v4_d12(t):
+    import csv
+    import io
+    import unicodedata
+    active = {}
+    for order, (kind, id_, word, amount) in enumerate(csv.reader(
+            io.StringIO("".join(t["chunks"]), newline=""), delimiter=t["delimiter"])):
+        if kind == "put":
+            active[id_] = (order, word, int(amount))
+        else:
+            active.pop(id_, None)
+    groups = {}
+    for _, word, amount in sorted(active.values()):
+        key = unicodedata.normalize("NFC", word).casefold()
+        if key not in groups:
+            groups[key] = [word, 0, 0]
+        groups[key][1] += amount
+        groups[key][2] += 1
+    eligible = [(key, value) for key, value in groups.items() if value[1] >= t["min_total"]]
+    return [v for _, v in sorted(eligible, key=lambda x: (-x[1][1], x[0]))[:t["take"]]]
+
+
+def _v4_d13(t):
+    import heapq
+    n = len(t["duration"])
+    outgoing, incoming = [dict() for _ in range(n)], [0] * n
+    for u, v, lag in t["edges"]:
+        if v not in outgoing[u]:
+            incoming[v] += 1
+        outgoing[u][v] = max(outgoing[u].get(v, -1), lag)
+    ready = [i for i in range(n) if not incoming[i]]
+    heapq.heapify(ready)
+    scores = [t["release"][i] + t["duration"][i] for i in range(n)]
+    ways, paths = [1] * n, [(i,) for i in range(n)]
+    visited = 0
+    while ready:
+        u = heapq.heappop(ready)
+        visited += 1
+        for v, lag in outgoing[u].items():
+            score = scores[u] + lag + t["duration"][v]
+            path = paths[u] + (v,)
+            if score > scores[v]:
+                scores[v], ways[v], paths[v] = score, ways[u], path
+            elif score == scores[v]:
+                ways[v] = (ways[v] + ways[u]) % 1000000007
+                paths[v] = min(paths[v], path)
+            incoming[v] -= 1
+            if not incoming[v]:
+                heapq.heappush(ready, v)
+    if visited != n:
+        return "CYCLE"
+    best = max(scores)
+    return [best, sum(ways[i] for i in range(n) if scores[i] == best) % 1000000007,
+            list(min(paths[i] for i in range(n) if scores[i] == best))]
+
+
+def _v4_d14(t):
+    items = t["items"]
+    best = (0, 0, 0, ())
+    for mask in range(1 << len(items)):
+        chosen = tuple(i for i in range(len(items)) if mask >> i & 1)
+        if any(not (mask >> j & 1) for i in chosen for j in items[i]["requires"]):
+            continue
+        groups = [items[i]["group"] for i in chosen if items[i]["group"]]
+        if len(groups) != len(set(groups)):
+            continue
+        weight = sum(items[i]["weight"] for i in chosen)
+        volume = sum(items[i]["volume"] for i in chosen)
+        if weight > t["capacity_w"] or volume > t["capacity_v"]:
+            continue
+        value = sum(items[i]["value"] for i in chosen)
+        value += sum(b for i, j, b in t["bonuses"] if mask >> i & 1 and mask >> j & 1)
+        candidate = (-value, weight, volume, chosen)
+        if candidate < best:
+            best = candidate
+    return [-best[0], best[1], best[2], list(best[3])]
+
+
+def _v4_d15(t):
+    active, result = {}, []
+    for op in t["operations"]:
+        if op["op"] == "add":
+            active[op["id"]] = (op["start"], op["end"], op["weight"])
+        elif op["op"] == "remove":
+            del active[op["id"]]
+        else:
+            lo, hi, threshold = op["start"], op["end"], op["threshold"]
+            changes = {lo: 0, hi: 0}
+            for a, b, weight in active.values():
+                a, b = max(a, lo), min(b, hi)
+                if a < b:
+                    changes[a] = changes.get(a, 0) + weight
+                    changes[b] = changes.get(b, 0) - weight
+            total, integral, peak, first, crossing = 0, 0, None, None, None
+            points = sorted(changes)
+            for i, at in enumerate(points[:-1]):
+                total += changes[at]
+                integral += total * (points[i+1] - at)
+                if peak is None or total > peak:
+                    peak, first = total, at
+                if crossing is None and total >= threshold:
+                    crossing = at
+            result.append([peak, first, integral, crossing])
+    return result
+
+
+def _v4_oracle(id_, t):
+    """Independent expected values for the bounded generated inputs."""
+    if id_ == "D01":
+        a, out = list(t["values"]), []
+        for op in t["operations"]:
+            kind = op["op"]
+            if kind == "add":
+                a += [op["x"]]
+            elif kind == "remove":
+                a = a[:a.index(op["x"])] + a[a.index(op["x"])+1:] if op["x"] in a else a
+            elif kind in ("shift", "scale"):
+                a = [(x + op["delta"] if kind == "shift" else x * op["factor"]) for x in a]
+            elif kind == "rank":
+                out.append(len([x for x in a if x < op["x"]]))
+            elif kind == "sum":
+                out.append(sum(x for x in a if op["lo"] <= x <= op["hi"]))
+            else:
+                ordered, k = sorted(a), op["k"]
+                out.append(ordered[k] if 0 <= k < len(a) else None)
+        return out
+    if id_ == "D02":
+        accounts = dict(t["opening"])
+        rejected, saves, out = 0, [], []
+        for op in t["operations"]:
+            kind = op["op"]
+            if kind == "transfer":
+                src, dst, amount = op["src"], op["dst"], op["amount"]
+                if accounts[src] >= amount:
+                    accounts = {k: v - amount * (k == src) + amount * (k == dst)
+                                for k, v in accounts.items()}
+                else:
+                    rejected += 1
+            elif kind == "begin":
+                saves.append((dict(accounts), rejected))
+            elif kind == "commit":
+                saves = saves[:-1]
+            elif kind == "rollback":
+                accounts, rejected = saves[-1]
+                saves = saves[:-1]
+            else:
+                out.append([dict(accounts), rejected, len(saves)])
+        return out
+    if id_ == "D03":
+        entries = [(int(raw) + t["offsets"][i], raw, i)
+                   for i, block in enumerate(t["blocks"]) for raw in block]
+        residues = sorted({value % t["modulus"] for value, _, _ in entries})
+        rows = []
+        for residue in residues:
+            group = [e for e in entries if e[0] % t["modulus"] == residue]
+            blocks = sorted({e[2] for e in group})
+            if len(blocks) >= t["min_blocks"]:
+                rows.append([residue, sum(e[0] for e in group), group[0][1], blocks])
+        rows.sort(key=lambda x: (x[1], -x[0]), reverse=True)
+        return rows[:t["take"]]
+    if id_ == "D04":
+        grid = [list(row) for row in t["grid"]]
+        h, w, out = len(grid), len(grid[0]), []
+        def reachable(start):
+            if grid[start[0]][start[1]] != ".":
+                return set()
+            seen = {start}
+            while True:
+                added = set()
+                for r, c in seen:
+                    for x in range(r-1, r+2):
+                        for y in range(c-1, c+2):
+                            if (x == r and y == c) or (not t["diagonal"] and x != r and y != c):
+                                continue
+                            if t["wrap"]:
+                                a, b = x % h, y % w
+                            else:
+                                a, b = x, y
+                            if 0 <= a < h and 0 <= b < w and grid[a][b] == ".":
+                                added.add((a, b))
+                if added <= seen:
+                    return seen
+                seen |= added
+        for op in t["operations"]:
+            if op["op"] == "flip":
+                r, c = op["r"], op["c"]
+                grid[r][c] = "#" if grid[r][c] == "." else "."
+            elif op["op"] == "connect":
+                group = reachable(tuple(op["a"]))
+                same = tuple(op["b"]) in group
+                out.append([same, len(group) if same else 0])
+            else:
+                groups = {frozenset(reachable((r, c))) for r in range(h) for c in range(w)
+                          if grid[r][c] == "."}
+                out.append([len(groups), max(map(len, groups), default=0)])
+        return out
+    if id_ == "D05":
+        from fractions import Fraction
+        def rounded_cents(x):
+            sign = -1 if x < 0 else 1
+            a = abs(x) * 100
+            return sign * ((2 * a.numerator + a.denominator) // (2 * a.denominator))
+        total = Fraction(t["opening"])
+        rates = {k: Fraction(v) for k, v in t["fx"].items()}
+        active, out = {}, []
+        for op in t["operations"]:
+            if op["op"] == "rate":
+                rates[op["currency"]] = Fraction(op["rate"])
+            elif op["op"] == "post":
+                cents = rounded_cents(Fraction(op["amount"]) * rates[op["currency"]])
+                active[op["id"]] = Fraction(cents, 100) - Fraction(op["fee"])
+                total += active[op["id"]]
+            elif op["op"] == "void":
+                total -= active.pop(op["id"], 0)
+            else:
+                cents = rounded_cents(total)
+                out.append([("-" if cents < 0 else "") + f"{abs(cents)//100}.{abs(cents)%100:02d}", len(active)])
+        return out
+    if id_ == "D06":
+        from functools import lru_cache
+        checkpoints = t["checkpoints"]
+        @lru_cache(None)
+        def search(v, used, progress, remaining):
+            candidates = [(0, 0, 1)] if v == t["end"] and progress == len(checkpoints) else []
+            if remaining:
+                for a, b, cost in t["edges"]:
+                    if a != v:
+                        continue
+                    p = progress + (progress < len(checkpoints) and checkpoints[progress] == b)
+                    for discount in ([False] if used else [False, True]):
+                        u = (used or discount) and b not in t["recharge"]
+                        tail = search(b, u, p, remaining-1)
+                        if tail is not None:
+                            candidates.append((tail[0] + (cost//2 if discount else cost), tail[1]+1, tail[2]))
+            if not candidates:
+                return None
+            best = min(x[:2] for x in candidates)
+            return (*best, sum(x[2] for x in candidates if x[:2] == best) % 1000000007)
+        start = int(bool(checkpoints) and checkpoints[0] == t["start"])
+        answer = search(t["start"], False, start, t["max_hops"])
+        return list(answer) if answer else None
+    if id_ == "D07":
+        out = []
+        for q in t["queries"]:
+            matches = [(u["at"], i, u["tiers"]) for i, u in enumerate(t["updates"])
+                       if u["zone"] == q["zone"] and u["at"] <= q["at"]]
+            tiers = max(matches)[2] if matches else t["initial"][q["zone"]]
+            values = []
+            for price in q["prices"]:
+                starts = [0] + [upper for upper, _ in tiers[:-1]]
+                tax = sum(max(0, min(abs(price), upper if upper is not None else abs(price))-start) * rate // 100
+                          for start, (upper, rate) in zip(starts, tiers))
+                values.append(price + (tax if price >= 0 else -tax))
+            out.append(values)
+        return out
+    if id_ == "D08":
+        from datetime import datetime, timedelta, timezone
+        def parse(s):
+            return datetime.fromisoformat(s).astimezone(timezone.utc)
+        lo, hi = map(parse, t["clip"])
+        windows = [(parse(w["start"]), timedelta(seconds=w["seconds"]), w["kind"], w["source"])
+                   for w in t["windows"]]
+        good = []
+        at = lo
+        while at < hi:
+            active = [(kind, source) for a, duration, kind, source in windows if a <= at < a+duration]
+            if len({s for k, s in active if k == "allow"}) >= t["k"] and not any(k == "block" for k, _ in active):
+                if good and good[-1][1] == at:
+                    good[-1][1] += timedelta(seconds=1)
+                else:
+                    good.append([at, at + timedelta(seconds=1)])
+            at += timedelta(seconds=1)
+        return [[a.strftime("%Y-%m-%dT%H:%M:%SZ"), b.strftime("%Y-%m-%dT%H:%M:%SZ")] for a, b in good]
+    if id_ == "D09":
+        saved, out = [], []
+        norm = lambda s: unicodedata.normalize("NFC", s).casefold()
+        for op in t["operations"]:
+            saved = [x for x in saved if x[1] > op["at"]]
+            kind = op["op"]
+            if kind in ("add", "remove"):
+                saved = [x for x in saved if norm(x[0]) != norm(op["word"])]
+            if kind == "add":
+                saved = (saved + [[op["word"], op["at"] + op["ttl"]]])[-t["capacity"]:]
+            elif kind == "get":
+                match = next((x for x in saved if norm(x[0]) == norm(op["word"])), None)
+                out.append(match[0] if match else None)
+                if match:
+                    saved.remove(match)
+                    saved.append(match)
+            elif kind == "snapshot":
+                out.append([x[:] for x in saved])
+        return out
+    if id_ == "D10":
+        out = []
+        for i in range(len(t["values"])):
+            part = t["values"][max(0, i+1-t["window"]):i+1]
+            expanded = sorted(x for x, weight in part for _ in range(weight))
+            median = expanded[(len(expanded)-1)//2]
+            out.append([len(expanded), median, len({x for x, _ in part}),
+                        sum(abs(x-median) for x in expanded)])
+        return out
+    if id_ == "D11":
+        out = []
+        for k, lo, hi in t["queries"]:
+            points = [x for x in range(lo, hi+1)
+                      if sum(any(a <= x <= b for a, b in layer) for layer in t["layers"]) >= k
+                      and not any(a <= x <= b for a, b in t["blocked"])]
+            runs = []
+            for x in points:
+                if runs and runs[-1][1] == x-1:
+                    runs[-1][1] = x
+                else:
+                    runs.append([x, x])
+            out.append(runs)
+        return out
+    if id_ == "D12":
+        text, delimiter = "".join(t["chunks"]), t["delimiter"]
+        rows, fields, field, quoted, i = [], [], [], False, 0
+        while i < len(text):
+            c = text[i]
+            if c == '"':
+                if quoted and i+1 < len(text) and text[i+1] == '"':
+                    field.append('"')
+                    i += 1
+                else:
+                    quoted = not quoted
+            elif not quoted and c == delimiter:
+                fields.append("".join(field))
+                field = []
+            elif not quoted and c in "\r\n":
+                fields.append("".join(field))
+                rows.append(fields)
+                fields, field = [], []
+                if c == "\r" and i+1 < len(text) and text[i+1] == "\n":
+                    i += 1
+            else:
+                field.append(c)
+            i += 1
+        if fields or field:
+            rows.append(fields + ["".join(field)])
+        active = {}
+        for index, (kind, id_, word, amount) in enumerate(rows):
+            if kind == "put":
+                active[id_] = (index, word, int(amount))
+            else:
+                active.pop(id_, None)
+        keys = {}
+        for _, word, amount in sorted(active.values()):
+            key = unicodedata.normalize("NFC", word).casefold()
+            keys.setdefault(key, [word, 0, 0])
+            keys[key][1] += amount
+            keys[key][2] += 1
+        return [v for k, v in sorted(keys.items(), key=lambda x: (-x[1][1], x[0]))
+                if v[1] >= t["min_total"]][:t["take"]]
+    if id_ == "D13":
+        n = len(t["duration"])
+        edge = {}
+        for a, b, lag in t["edges"]:
+            edge[a, b] = max(edge.get((a, b), -1), lag)
+        found = []
+        def walk(v, path, score):
+            if v in path:
+                raise ValueError()
+            path = path + (v,)
+            found.append((score, path))
+            for (a, b), lag in edge.items():
+                if a == v:
+                    walk(b, path, score + lag + t["duration"][b])
+        try:
+            for v in range(n):
+                walk(v, (), t["release"][v] + t["duration"][v])
+        except ValueError:
+            return "CYCLE"
+        best = max(x[0] for x in found)
+        paths = [path for score, path in found if score == best]
+        return [best, len(paths) % 1000000007, list(min(paths))]
+    if id_ == "D14":
+        from itertools import combinations
+        items = t["items"]
+        candidates = []
+        for size in range(len(items)+1):
+            for chosen in combinations(range(len(items)), size):
+                members = set(chosen)
+                if any(not set(items[i]["requires"]) <= members for i in chosen):
+                    continue
+                groups = [items[i]["group"] for i in chosen if items[i]["group"]]
+                if len(groups) != len(set(groups)):
+                    continue
+                w = sum(items[i]["weight"] for i in chosen)
+                v = sum(items[i]["volume"] for i in chosen)
+                if w <= t["capacity_w"] and v <= t["capacity_v"]:
+                    value = sum(items[i]["value"] for i in chosen)
+                    value += sum(b for i, j, b in t["bonuses"] if i in members and j in members)
+                    candidates.append((-value, w, v, chosen))
+        value, w, v, chosen = min(candidates)
+        return [-value, w, v, list(chosen)]
+    if id_ == "D15":
+        active, out = {}, []
+        for op in t["operations"]:
+            if op["op"] == "add":
+                active[op["id"]] = op
+            elif op["op"] == "remove":
+                del active[op["id"]]
+            else:
+                times = list(range(op["start"], op["end"]))
+                totals = [sum(x["weight"] for x in active.values() if x["start"] <= v < x["end"])
+                          for v in times]
+                peak = max(totals)
+                crossing = next((v for v, total in zip(times, totals) if total >= op["threshold"]), None)
+                out.append([peak, times[totals.index(peak)], sum(totals), crossing])
+        return out
+    raise KeyError(id_)
+
+
+_V4_CONTRACTS = {
+    "D01": ("Ordered multiset under affine updates",
+        "Each test has values and operations. add(x) inserts one occurrence; remove(x) "
+        "removes one if present. shift(delta) adds delta to EVERY element; scale(factor) "
+        "multiplies every element, including negative or zero factors. rank(x) counts "
+        "elements strictly less than x; sum(lo,hi) sums values in the inclusive range "
+        "(0 if reversed); select(k) returns the zero-based sorted element or null. "
+        "Return query answers in order. Duplicates remain distinct.",
+        (('values = [x + op["delta"] for x in values]', 'values = [x - op["delta"] for x in values]'),
+         ('sorted(x * op["factor"] for x in values)', 'list(x * op["factor"] for x in values)'),
+         ('op["lo"] <= x <= op["hi"]', 'op["lo"] <= x < op["hi"]'))),
+    "D02": ("Transactional multi-account transfers",
+        "Each test starts with opening, a map of account names to nonnegative integer balances. "
+        "Operations are begin, commit, rollback, transfer(src,dst,amount>0), and get. A transfer "
+        "moves amount atomically if src has enough, including when src equals dst. Otherwise "
+        "it increments a rejected counter and changes no balance. begin saves all balances "
+        "and the rejected counter. rollback restores both and closes the latest savepoint; "
+        "commit closes it while retaining changes. Nesting is valid. get returns "
+        "[balances_map,rejected_counter,savepoint_depth]. Return get answers in order.",
+        (('frames.append((balances.copy(), rejected))', 'frames.append((balances, rejected))'),
+         ('balances, rejected = frames.pop()', 'balances, _ = frames.pop()'),
+         ('if balances[src] < amount:', 'if balances[src] <= amount:'))),
+    "D03": ("Residue joins with offset and provenance",
+        "Each test has blocks of signed decimal strings, offsets (one integer per block), "
+        "positive modulus, min_blocks, and take. For each string compute value=int(string)+"
+        "its block offset, then group by value modulo modulus (nonnegative remainder). "
+        "Keep groups occurring in at least min_blocks DISTINCT blocks. Each row is "
+        "[residue,sum_of_adjusted_values,first_original_spelling_in_input_order,sorted_block_indices]. "
+        "Sort by descending sum then ascending residue; return at most take rows.",
+        (('key = value % t["modulus"]', 'key = abs(value) % t["modulus"]'),
+         ('groups[key][1] += value', 'groups[key][1] += int(raw)'),
+         ('(-x[1], x[0])', '(-x[1], -x[0])'))),
+    "D04": ("Wrapped and diagonal grid connectivity",
+        "Each test contains a nonempty rectangular grid of '.' open and '#' blocked, booleans "
+        "diagonal and wrap, and operations. Open cells connect orthogonally, plus diagonals "
+        "when diagonal is true. When wrap is true both axes wrap. flip(r,c) toggles a cell. "
+        "query returns [number_of_open_components,largest_size_or_0]. connect(a,b), with "
+        "coordinates [r,c], returns [whether_connected,component_size_if_connected_else_0]; "
+        "blocked endpoints are never connected. Return query and connect answers in order.",
+        (('if t["diagonal"]:', 'if False:'),
+         ('if t["wrap"]:', 'if False:'),
+         ('same = a in labels and b in labels and labels[a] == labels[b]',
+          'same = a in labels and b in labels and labels[a] != labels[b]'))),
+    "D05": ("Historical-rate ledger with voids",
+        "Each test has opening (base decimal), fx (currency to base decimal rate), and "
+        "operations. rate(currency,rate) replaces that currency's rate. post(id,currency,"
+        "amount,fee) has a globally unique id: multiply signed amount by the CURRENT rate, "
+        "round converted amount to cents ROUND_HALF_UP, subtract base-currency fee, and "
+        "record that net. void(id) reverses the exact original net including fee; unknown "
+        "or already voided IDs do nothing. get returns [balance_as_two_decimal_string,"
+        "number_of_active_posts]. Round final balance HALF_UP and render zero as 0.00. "
+        "Return get results in order. Use exact decimal arithmetic.",
+        (('converted = (Decimal(op["amount"]) * rates[op["currency"]]).quantize(cent, rounding=ROUND_HALF_UP)',
+          'converted = (Decimal(op["amount"]) * rates[op["currency"]]).quantize(cent, rounding="ROUND_HALF_EVEN")'),
+         ('total -= active.pop(op["id"], Decimal(0))', 'total -= active.get(op["id"], Decimal(0))'),
+         ('net = converted - Decimal(op["fee"])', 'net = converted + Decimal(op["fee"])'))),
+    "D06": ("Checkpoint route with rechargeable discounts",
+        "Each test has n vertices, directed edges [u,v,nonnegative_toll], start, end, "
+        "max_hops, recharge vertices, and an ordered checkpoints list. Walks may repeat "
+        "vertices. Visiting the next checkpoint advances by one, at most once per arrival; "
+        "start counts as one arrival. On an edge pay toll or, if a coupon is available, "
+        "floor(toll/2) and consume it. Initially the coupon is available; arriving at a "
+        "recharge vertex restores it. Finish at end after all checkpoints within max_hops. "
+        "Minimize (cost,hops), count action-distinct walks modulo 1000000007 (parallel "
+        "edges and coupon choices distinguish walks). Return [cost,hops,ways] or null.",
+        (('toll // 2', '(toll + 1) // 2'),
+         ('(used or bool(discount)) and w not in recharge', '(used or bool(discount))'),
+         ('checkpoints[progress] == w', 'w in checkpoints'))),
+    "D07": ("Effective progressive tariffs",
+        "Each test has initial mapping zones to tier schedules, updates [{at,zone,tiers}], "
+        "and queries [{at,zone,prices}]. A schedule lists [exclusive_upper,integer_percent] "
+        "tiers with strictly increasing positive bounds and a final null upper. At query "
+        "time use the update for that zone with greatest at <= query at, last input update "
+        "wins ties; otherwise use initial. For each price, apply the schedule to its "
+        "absolute value: each tier contributes floor(tier_amount*rate/100), rounded "
+        "separately. Return price plus tax for nonnegative price, price minus tax for "
+        "negative price. Preserve query and price order.",
+        (('tax += size * rate // 100', 'tax += (size * rate + 99) // 100'),
+         ('update["at"] >= latest', 'update["at"] > latest'),
+         ('tax if price >= 0 else -tax', 'tax'))),
+    "D08": ("Time-zone quorum with blackout windows",
+        "Each test has clip [UTC_start,UTC_end], positive k, and windows with start (ISO8601 "
+        "explicit offset or Z), seconds (positive), kind ('allow' or 'block'), source. "
+        "Convert to UTC half-open intervals. Inside the half-open clip, retain time when "
+        "at least k DISTINCT sources allow and no block is active. Repeated overlapping "
+        "allows by one source count once. Merge touching retained intervals. Return sorted "
+        "[startZ,endZ] pairs, whole-second UTC timestamps. Intervals may cross dates.",
+        (('sum(count > 0 for (kind, _), count in active.items() if kind == "allow")',
+          'sum(count for (kind, _), count in active.items() if kind == "allow")'),
+         ('and allowed >= t["k"] and not blocked:', 'and allowed >= t["k"] and blocked:'),
+         ('a, b = max(a, lo), min(b, hi)', 'a, b = max(a, lo), b'))),
+    "D09": ("Unicode LRU cache with expiration",
+        "Each test has positive capacity and operations with nondecreasing integer at times. "
+        "Before EACH operation remove entries whose expiration <= at. Identity is NFC "
+        "normalization then casefold. add(word,ttl>=0) replaces the identity with this "
+        "original spelling and expiration at+ttl, moving it to newest; evict oldest if "
+        "over capacity. get(word) returns the stored original spelling or null and moves "
+        "hits to newest without refreshing expiration. remove(word) deletes if present. "
+        "snapshot returns [spelling,expires_at] pairs oldest to newest. Return get and "
+        "snapshot results in order. Operations at the same time run in input order.",
+        (('cache[k][1] <= now', 'cache[k][1] < now'),
+         ('cache.move_to_end(k)\n                result.append(cache[k][0])',
+          'result.append(cache[k][0])'),
+         ('cache.popitem(last=False)', 'cache.popitem(last=True)'))),
+    "D10": ("Weighted sliding-window deviation",
+        "Each test has positive window and values [[signed_value,positive_weight],...]. "
+        "After each entry keep at most the latest window ENTRIES. Return "
+        "[total_weight,weighted_lower_median,distinct_value_count,weighted_absolute_deviation]. "
+        "The median is the smallest value whose cumulative weight times 2 is >= total "
+        "weight. Deviation is sum(weight*abs(value-median)). Return one result per entry.",
+        (('window.popleft()', 'window.pop()'),
+         ('accumulated * 2 >= total', 'accumulated * 2 > total'),
+         ('sum(abs(x - median) * w for x, w in counts.items())',
+          'sum(abs(x - median) for x, w in counts.items())'))),
+    "D11": ("Layer quorum with blocked integer ranges",
+        "Each test has layers, each a list of inclusive integer [a,b] intervals, blocked "
+        "inclusive intervals, and queries [k,lo,hi] with lo<=hi and 1<=k<=number of layers. "
+        "For each query return sorted maximal inclusive integer runs in [lo,hi] covered "
+        "by at least k DISTINCT layers and no blocked interval. Multiple intervals in one "
+        "layer count once. Merge adjacent integers. Return results in query order.",
+        (('counts[layer] += delta', 'counts[layer] = delta'),
+         ('sum(x > 0 for x in counts[:-1]) >= k', 'sum(x > 0 for x in counts[:-1]) > k'),
+         ('a, b = max(a, lo), min(b, hi)', 'a, b = max(a, lo), min(b, hi - 1)'))),
+    "D12": ("Chunked CSV upsert aggregation",
+        "Concatenate chunks exactly, then parse valid CSV with delimiter ',' or ';'. Records "
+        "have four fields [op,id,word,amount]; put replaces id with word and signed integer "
+        "amount, del removes id if present (other fields ignored). An overwritten id takes "
+        "its new record's position. Group active IDs by NFC(word).casefold(). For each "
+        "group keep the first original spelling among CURRENT records in input order, "
+        "sum amounts and count IDs. Filter by sum >= min_total; sort by descending sum "
+        "then ascending normalized key; take at most take rows [spelling,sum,count]. "
+        "Quoted delimiters, doubled quotes, CRLF and embedded newlines are valid.",
+        (('active[id_] = (order, word, int(amount))', 'active.setdefault(id_, (order, word, int(amount)))'),
+         ('value[1] >= t["min_total"]', 'value[1] > t["min_total"]'),
+         ('unicodedata.normalize("NFC", word).casefold()', 'unicodedata.normalize("NFC", word).lower()'))),
+    "D13": ("Critical path with releases and edge lags",
+        "Each test has nonempty duration and release arrays of nonnegative integers and "
+        "edges [u,v,nonnegative_lag]. For parallel u->v edges retain the maximum lag; "
+        "any directed cycle yields CYCLE. A path may start or stop at any vertex. Its score "
+        "is release[first] + sum(vertex durations) + sum(edge lags). Return "
+        "[maximum_score,number_of_distinct_maximizing_vertex_paths_mod_1000000007,"
+        "lexicographically_smallest_maximizing_vertex_path]. Singleton paths count.",
+        (('max(outgoing[u].get(v, -1), lag)', 'lag'),
+         ('score = scores[u] + lag + t["duration"][v]', 'score = scores[u] + t["duration"][v]'),
+         ('paths[v] = min(paths[v], path)', 'paths[v] = max(paths[v], path)'))),
+    "D14": ("Portfolio optimization with signed pair bonuses",
+        "Each test has capacity_w, capacity_v, items [{weight,volume,value,requires,group}], "
+        "and bonuses [[i,j,signed_bonus]]. Select a subset within both capacities. Every "
+        "selected item's requires indices must also be selected (cycles allowed). A "
+        "positive group permits at most one selected item; group 0 is unrestricted. "
+        "Add each bonus if both endpoints are selected. Values and bonuses can be negative. "
+        "Maximize total value, then minimize weight, then volume, then lexicographically "
+        "minimize the sorted selected indices. Empty subset is allowed. Return "
+        "[value,weight,volume,indices].",
+        (('if any(not (mask >> j & 1) for i in chosen for j in items[i]["requires"]):',
+          'if any(mask >> j & 1 for i in chosen for j in items[i]["requires"]):'),
+         ('value += sum(b for i, j, b in t["bonuses"] if mask >> i & 1 and mask >> j & 1)',
+          'value -= sum(b for i, j, b in t["bonuses"] if mask >> i & 1 and mask >> j & 1)'),
+         ('candidate = (-value, weight, volume, chosen)', 'candidate = (-value, volume, weight, chosen)'))),
+    "D15": ("Signed interval load and threshold crossings",
+        "Each test has operations over active intervals. add(id,start,end,weight) registers "
+        "an inactive ID with signed integer weight on half-open [start,end), start<end. "
+        "remove(id) deletes a currently active ID. query(start,end,threshold) uses a "
+        "nonempty half-open integer-time window. Total load at t is the sum of active "
+        "weights covering t, zero if none. Return [peak_load,earliest_time_of_peak,"
+        "sum_of_load_over_integer_times,earliest_time_with_load>=threshold_or_null]. "
+        "A fully covered window can have a negative peak. Return query results in order.",
+        (('changes[b] = changes.get(b, 0) - weight', 'changes[b] = changes.get(b, 0) + weight'),
+         ('peak is None or total > peak', 'peak is None or total >= peak'),
+         ('crossing is None and total >= threshold', 'crossing is None and total > threshold'))),
+}
+
+
+def _v4_random_test(id_, rng, index):
+    small = index < 0
+    r = rng.randint
+    if id_ == "D01":
+        x = r(-20, 20)
+        delta = r(1, 8)
+        edge = -2 * (x + delta)
+        if edge == 0:
+            x += 1
+            edge = -2 * (x + delta)
+        ops = [{"op": "shift", "delta": delta}, {"op": "scale", "factor": -2},
+               {"op": "sum", "lo": edge, "hi": edge},
+               {"op": "sum", "lo": -100, "hi": 100}, {"op": "select", "k": 0},
+               {"op": "rank", "x": x}, {"op": "remove", "x": x},
+               {"op": "add", "x": x}, {"op": "scale", "factor": rng.choice((-1, 0, 2))},
+               {"op": "sum", "lo": 0, "hi": 0}, {"op": "select", "k": r(-1, 6)}]
+        for _ in range(3 if small else 12):
+            kind = rng.choice(("add", "remove", "shift", "scale", "rank", "sum", "select"))
+            args = {"add": {"x": r(-30, 30)}, "remove": {"x": x}, "shift": {"delta": r(-5, 5)},
+                    "scale": {"factor": rng.choice((-2, -1, 0, 1, 2))}, "rank": {"x": r(-10, 10)},
+                    "sum": {"lo": r(-15, 15), "hi": r(-15, 15)}, "select": {"k": r(-2, 8)}}
+            ops.append({"op": kind, **args[kind]})
+        return {"values": [x, x, x+1, 0] + [r(-20, 20) for _ in range(r(0, 5))], "operations": ops}
+    if id_ == "D02":
+        a = r(2, 25)
+        ops = [{"op": "begin"}, {"op": "transfer", "src": "a", "dst": "b", "amount": a},
+               {"op": "begin"}, {"op": "transfer", "src": "a", "dst": "c", "amount": 1},
+               {"op": "get"}, {"op": "commit"}, {"op": "get"}, {"op": "rollback"},
+               {"op": "get"}, {"op": "transfer", "src": "a", "dst": "a", "amount": a},
+               {"op": "get"}]
+        depth = 0
+        for _ in range(4 if small else 15):
+            kind = rng.choice(("begin", "transfer", "transfer", "get", "commit", "rollback"))
+            if kind == "begin":
+                depth += 1
+            elif kind in ("commit", "rollback"):
+                if not depth:
+                    kind = "get"
+                else:
+                    depth -= 1
+            if kind == "transfer":
+                ops.append({"op": kind, "src": rng.choice("abc"), "dst": rng.choice("abc"), "amount": r(1, 30)})
+            else:
+                ops.append({"op": kind})
+        ops.extend({"op": "rollback"} for _ in range(depth))
+        ops.append({"op": "get"})
+        return {"opening": {"a": a, "b": r(0, 20), "c": r(0, 20)}, "operations": ops}
+    if id_ == "D03":
+        modulus = 3 if index % 3 == 0 else r(2, 10)
+        offsets = [r(-8, 8) for _ in range(3)]
+        if index % 3 == 0:
+            values = [[1, 2], [1, 2], [1, -1]]
+        else:
+            values = [[r(-20, 20) for _ in range(r(3, 8))] for _ in offsets]
+        blocks = [[f"{v-offsets[i]:+05d}" if rng.random() < .5 else str(v-offsets[i])
+                   for v in group] for i, group in enumerate(values)]
+        return {"blocks": blocks, "offsets": offsets, "modulus": modulus,
+                "min_blocks": 2 if index % 3 == 0 else r(1, 3), "take": r(2, 8)}
+    if id_ == "D04":
+        h, w = (3, 3) if small else (r(2, 6), r(2, 6))
+        grid = ["".join(rng.choice(".#") for _ in range(w)) for _ in range(h)]
+        ops = [{"op": "query"}, {"op": "connect", "a": [0, 0], "b": [h-1, w-1]}]
+        for _ in range(4 if small else 12):
+            kind = rng.choice(("flip", "flip", "query", "connect"))
+            if kind == "flip":
+                ops.append({"op": kind, "r": r(0, h-1), "c": r(0, w-1)})
+            elif kind == "connect":
+                ops.append({"op": kind, "a": [r(0, h-1), r(0, w-1)], "b": [r(0, h-1), r(0, w-1)]})
+            else:
+                ops.append({"op": kind})
+        return {"grid": grid, "diagonal": bool(index % 2), "wrap": bool(index % 3), "operations": ops}
+    if id_ == "D05":
+        ops = [{"op": "post", "id": "p0", "currency": "USD", "amount": "1", "fee": "0.01"},
+               {"op": "get"}, {"op": "rate", "currency": "USD", "rate": "1.25"},
+               {"op": "void", "id": "p0"}, {"op": "void", "id": "p0"}, {"op": "get"}]
+        for i in range(1, 4 if small else 10):
+            ops.extend([{"op": "post", "id": f"p{i}", "currency": rng.choice(("USD", "EUR")),
+                         "amount": f"{r(-30, 30)}.{r(0, 999):03d}", "fee": f"0.{r(0, 9):02d}"},
+                        {"op": "rate", "currency": rng.choice(("USD", "EUR")), "rate": rng.choice(("0.995", "1.105", "2.5"))},
+                        {"op": "void", "id": f"p{r(0, i)}"}, {"op": "get"}])
+        return {"opening": f"{r(-20, 20)}.00", "fx": {"USD": "1.005", "EUR": "1"}, "operations": ops}
+    if id_ == "D06":
+        n = 5 if small else r(4, 7)
+        edges = [[0, 1, 3], [1, 2, 5], [2, n-1, 7], [0, n-1, 30]]
+        edges += [[0, 2, 1], [2, 1, 1], [1, n-1, 1]]
+        edges.extend([r(0, n-1), r(0, n-1), r(0, 14)] for _ in range(3 if small else 8))
+        return {"n": n, "edges": edges, "start": 0, "end": n-1,
+                "max_hops": 4 if small else r(3, 6), "recharge": [1, 2] if index % 2 else [1],
+                "checkpoints": [1, 2] if index % 3 else [1]}
+    if id_ == "D07":
+        def tiers():
+            return [[r(2, 8), r(-10, 25)], [r(9, 20), r(-10, 25)], [None, r(-10, 25)]]
+        at = r(-10, 10)
+        return {"initial": {"A": tiers(), "B": tiers()},
+                "updates": [{"at": at, "zone": "A", "tiers": tiers()},
+                            {"at": at-2, "zone": "A", "tiers": tiers()},
+                            {"at": at, "zone": "A", "tiers": tiers()},
+                            {"at": at+2, "zone": "B", "tiers": tiers()}],
+                "queries": [{"at": time, "zone": zone, "prices": [-27, -8, 0, 7, 21, r(-100, 100)]}
+                            for time, zone in ((at, "A"), (at-1, "A"), (at+3, "B"), (at-3, "B"))]}
+    if id_ == "D08":
+        from datetime import datetime, timedelta, timezone
+        base = datetime(2024, 12, 31, 23, 59, 40, tzinfo=timezone.utc) + timedelta(days=r(0, 800))
+        def stamp(seconds, offset=0):
+            return (base + timedelta(seconds=seconds)).astimezone(
+                timezone(timedelta(minutes=offset))).isoformat(timespec="seconds")
+        windows = [{"start": stamp(-10, 120), "seconds": 50, "kind": "allow", "source": "a"},
+                   {"start": stamp(5, -180), "seconds": 40, "kind": "allow", "source": "a"},
+                   {"start": stamp(10, 330), "seconds": 50, "kind": "allow", "source": "b"},
+                   {"start": stamp(25), "seconds": 5, "kind": "block", "source": "z"}]
+        for _ in range(2 if small else 6):
+            windows.append({"start": stamp(r(-20, 70), rng.choice((-300, 0, 60, 330))),
+                            "seconds": r(1, 30), "kind": rng.choice(("allow", "allow", "block")),
+                            "source": rng.choice("abc")})
+        return {"clip": [stamp(0), stamp(65)], "k": 2 if index % 3 else 1, "windows": windows}
+    if id_ == "D09":
+        at = r(-20, 20)
+        ops = [{"op": "add", "at": at, "word": "Straße", "ttl": 3},
+               {"op": "add", "at": at, "word": "b", "ttl": 8},
+               {"op": "get", "at": at+1, "word": "STRASSE"},
+               {"op": "add", "at": at+1, "word": "c", "ttl": 4},
+               {"op": "snapshot", "at": at+2}, {"op": "get", "at": at+3, "word": "straße"},
+               {"op": "add", "at": at+3, "word": "café", "ttl": 0},
+               {"op": "add", "at": at+3, "word": "cafe\u0301", "ttl": 4},
+               {"op": "snapshot", "at": at+3}]
+        at += 3
+        for _ in range(3 if small else 12):
+            at += r(0, 3)
+            kind = rng.choice(("add", "get", "remove", "snapshot"))
+            op = {"op": kind, "at": at}
+            if kind != "snapshot":
+                op["word"] = rng.choice(("Σ", "ς", "Straße", "STRASSE", "café", "b", "c"))
+            if kind == "add":
+                op["ttl"] = r(0, 8)
+            ops.append(op)
+        return {"capacity": 2 if index % 2 else 3, "operations": ops}
+    if id_ == "D10":
+        values = [[0, 1], [9, 1], [9, 3], [-3, 2]]
+        values.extend([rng.choice((0, 9, -3, r(-10, 10))), r(1, 6)] for _ in range(4 if small else 20))
+        return {"window": r(2, 8), "values": values}
+    if id_ == "D11":
+        x = r(-12, 0)
+        layers = [[[x, x+8], [x+2, x+5]], [[x+3, x+10]], [[x+5, x+12]]]
+        return {"layers": layers, "blocked": [[x+6, x+6], [x+10, x+11]],
+                "queries": [[1, x, x+12], [2, x+2, x+10], [3, x+4, x+8],
+                            [r(1, 3), x+r(0, 5), x+r(7, 15)]]}
+    if id_ == "D12":
+        import csv
+        import io
+        delimiter = rng.choice((",", ";"))
+        rows = [["put", "a", "old", "7"], ["put", "a", "x", "4"],
+                ["put", "c", "Straße", "3"], ["put", "d", "STRASSE", "4"],
+                ["put", "b", "café", "0"], ["put", "e", "cafe\u0301", "-1"],
+                ["put", "f", 'quoted"key\r\n' + delimiter, "2"], ["del", "b", "", ""]]
+        for i in range(2 if small else 8):
+            rows.append([rng.choice(("put", "put", "del")), rng.choice(("x", "y", "z")),
+                         rng.choice(("Σ", "ς", "", "a" + delimiter + "b")), str(r(-5, 8))])
+        buf = io.StringIO(newline="")
+        csv.writer(buf, delimiter=delimiter, lineterminator="\r\n").writerows(rows)
+        text, chunks = buf.getvalue(), []
+        while text:
+            size = r(1, 6)
+            chunks.append(text[:size])
+            text = text[size:]
+        return {"chunks": chunks, "delimiter": delimiter, "min_total": 7 if index % 2 else r(-3, 5),
+                "take": r(2, 8)}
+    if id_ == "D13":
+        n = 5 if small else r(5, 8)
+        d, mid, end, lag, release0 = r(1, 8), r(0, 5), r(0, 4), r(2, 9), r(0, 7)
+        duration = [d, d, mid, end, end] + [r(0, 3) for _ in range(n-5)]
+        release = [release0, release0, 0, 0, 0] + [r(0, 3) for _ in range(n-5)]
+        edges = [[0, 2, lag], [0, 2, 1], [1, 2, lag], [2, 3, 1], [2, 4, 1]]
+        edges.extend([a, b, r(0, 3)] for a in range(5, n) for b in range(a+1, n)
+                     if rng.random() < .4)
+        if index % 7 == 6:
+            edges.append([n-1, n-1, 0])
+        return {"duration": duration, "release": release, "edges": edges}
+    if id_ == "D14":
+        n = 7 if small else r(8, 11)
+        items = [{"weight": r(1, 5), "volume": r(1, 5), "value": r(-5, 12),
+                  "requires": [], "group": r(0, 3)} for _ in range(n)]
+        for i in range(1, n):
+            if rng.random() < .4:
+                items[i]["requires"] = [rng.randrange(i)]
+        bonuses = [[a, b, r(-10, 12)] for a in range(n) for b in range(a+1, n)
+                   if rng.random() < .18]
+        return {"capacity_w": r(5, 14), "capacity_v": r(5, 14), "items": items, "bonuses": bonuses}
+    if id_ == "D15":
+        x = r(-10, 10)
+        ops = [{"op": "add", "id": "a", "start": x, "end": x+5, "weight": -3},
+               {"op": "query", "start": x, "end": x+5, "threshold": -3},
+               {"op": "add", "id": "b", "start": x+2, "end": x+7, "weight": 4},
+               {"op": "query", "start": x-1, "end": x+8, "threshold": 1},
+               {"op": "remove", "id": "a"},
+               {"op": "add", "id": "a", "start": x-2, "end": x+2, "weight": 4},
+               {"op": "query", "start": x-3, "end": x+8, "threshold": 4}]
+        active = {"a", "b"}
+        for i in range(3 if small else 12):
+            if active and rng.random() < .35:
+                name = rng.choice(sorted(active))
+                active.remove(name)
+                ops.append({"op": "remove", "id": name})
+            elif rng.random() < .5:
+                name = f"n{i}"
+                active.add(name)
+                start = x + r(-5, 10)
+                ops.append({"op": "add", "id": name, "start": start, "end": start+r(1, 9), "weight": r(-5, 5)})
+            else:
+                start = x + r(-7, 10)
+                ops.append({"op": "query", "start": start, "end": start+r(1, 15), "threshold": r(-5, 7)})
+        return {"operations": ops}
+    raise KeyError(id_)
+
+
+def _install_v4_specs():
+    ids = [f"D{i:02d}" for i in range(1, 16)]
+    if set(_V4_CONTRACTS) != set(ids):
+        raise RuntimeError("v4 debugging specs must cover D01-D15")
+    specs = []
+    for id_ in ids:
+        title, description, changes = _V4_CONTRACTS[id_]
+        function = globals()[f"_v4_d{id_[1:]}"]
+        correct = ("import json\n\n" + inspect.getsource(function) + "\n\n"
+                   "def solve(data: str) -> str:\n"
+                   f"    return json.dumps([{function.__name__}(t) for t in json.loads(data)['tests']], ensure_ascii=False)\n")
+        buggy, mutants = correct, []
+        for number, (target, replacement) in enumerate(changes, 1):
+            if correct.count(target) != 1 or buggy.count(target) != 1:
+                raise RuntimeError(f"{id_} v4 mutation {number} has ambiguous anchor")
+            mutants.append(correct.replace(target, replacement, 1))
+            buggy = buggy.replace(target, replacement, 1)
+        for code in (correct, buggy, *mutants):
+            compile(code, f"<trusted-v4-{id_}>", "exec")
+        public = [_v4_random_test(id_, random.Random(f"NOEMA/v4/public/{id_}/{i}"), i)
+                  for i in (-3, -2, -1)]
+        specs.append({"id": id_, "title": title, "description": description,
+                      "buggy": buggy, "fixed": correct, "negative_mutants": tuple(mutants),
+                      "public": public, "difficulty": "expert"})
+    global _SPECS, _random_test, _oracle
+    _SPECS, _random_test, _oracle = specs, _v4_random_test, _v4_oracle
+
+
+_install_v4_specs()

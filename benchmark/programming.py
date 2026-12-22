@@ -10,7 +10,9 @@ import inspect
 import json
 import random
 
-from sandbox.runner import run_python
+from sandbox.runner import _check_code, _unwrap_code, run_python
+
+_SANDBOX_TIMEOUT = 6
 
 
 def _p01(data: str) -> str:
@@ -3515,21 +3517,22 @@ def reference(case: dict) -> str:
 
 
 def generate(seed: int, *, _only: str | None = None) -> list[dict]:
-    """Twenty v3.0 expert programming tasks, with isolated private inputs."""
-    if not isinstance(seed, int):
+    """Twenty v4.0 expert programming tasks, with isolated private inputs."""
+    if type(seed) is not int:
         raise TypeError("seed must be int")
-    if _only is not None and _only not in _V3_SPECS:
+    if _only is not None and _only not in _V4_SPECS:
         raise KeyError(_only)
+    from collections import Counter
     output = []
-    for index, (task_id, spec) in enumerate(_V3_SPECS.items(), start=1):
+    for task_id, spec in _V4_SPECS.items():
         if _only is not None and task_id != _only:
             continue  # Internal focused audit: skip unrelated trusted cases.
         title, instruction = spec
-        rng = random.Random(f"NOEMA-100|programming|v3|{seed}|{task_id}")
+        rng = random.Random(f"NOEMA-100|programming|v4|{seed}|{task_id}")
         solver = _SOLVERS[task_id]
         examples = [
-            _v3_random_input(task_id,
-                             random.Random(f"NOEMA-100|v3|public|{task_id}|{slot}"), slot)
+            _v4_random_input(task_id,
+                             random.Random(f"NOEMA-100|v4|public|{task_id}|{slot}"), slot)
             for slot in (-2, -1)
         ]
         example_rows = [
@@ -3538,28 +3541,34 @@ def generate(seed: int, *, _only: str | None = None) -> list[dict]:
         ]
         seen = {row["input"] for row in example_rows}
         tests = []
+        answers = Counter()
+
+        def append(payload):
+            encoded = _compact(payload)
+            if encoded in seen:
+                return
+            expected = solver(encoded)
+            # A constant answer can earn at most 5/20 hidden cases.
+            if answers[expected] >= 5:
+                return
+            seen.add(encoded)
+            answers[expected] += 1
+            tests.append({"input": encoded, "expected": expected})
+
         fixtures = [
-            _v3_random_input(task_id,
-                             random.Random(f"NOEMA-100|v3|fixed|{task_id}|{slot}"), slot)
+            _v4_random_input(task_id,
+                             random.Random(f"NOEMA-100|v4|fixed|{task_id}|{slot}"), slot)
             for slot in range(4)
         ]
         for payload in fixtures:
-            encoded = _compact(payload)
-            if encoded in seen:
-                continue
-            seen.add(encoded)
-            tests.append({"input": encoded, "expected": solver(encoded)})
+            append(payload)
         attempts = 0
         while len(tests) < 20:
             attempts += 1
             if attempts > 1000:
                 raise RuntimeError(f"Insufficient unique hidden inputs for {task_id}")
             slot = len(tests)
-            encoded = _compact(_v3_random_input(task_id, rng, slot))
-            if encoded in seen:
-                continue
-            seen.add(encoded)
-            tests.append({"input": encoded, "expected": solver(encoded)})
+            append(_v4_random_input(task_id, rng, slot + attempts))
         prompt = (
             f"{title}\n\nWrite Python 3.12 code defining "
             "def solve(data: str) -> str. The runner passes one JSON object "
@@ -3580,11 +3589,11 @@ def generate(seed: int, *, _only: str | None = None) -> list[dict]:
             "title": title,
             "category": "programming",
             "difficulty": "expert",
-            "version": "3.0",
+            "version": "4.0",
             "seed": seed,
             "prompt": prompt,
             "max_tokens": 8000,
-            "timeout": 6,
+            "timeout": 600,
             "metadata": {
                 "language": "python3.12",
                 "interface": "solve(data:str)->str",
@@ -3606,10 +3615,31 @@ def grade(case: dict, response: str) -> dict:
             not case["_tests"]):
         return {"score": 0.0, "status": "benchmark_error",
                 "details": "Malformed internal programming case."}
-    result = run_python(
-        response, case["_tests"], timeout=case.get("timeout", 3),
-        memory_mb=case.get("_memory_mb", 128),
+    response = _unwrap_code(response)
+    if not _check_code(response):
+        return {"score": 0.0, "status": "invalid",
+                "details": "Python source must define def solve(data: str) -> str."}
+    # Normalize JSON only inside the sandbox. Literal error responses stay literal.
+    def normalize(value):
+        try:
+            return json.dumps(json.loads(value), sort_keys=True, ensure_ascii=False,
+                              separators=(",", ":"))
+        except (ValueError, TypeError):
+            return value
+
+    tests = [{**row, "expected": normalize(row["expected"])} for row in case["_tests"]]
+    response += (
+            "\n\nimport json as _noema_json\n"
+            "_noema_solve = solve\n"
+            "def solve(data):\n"
+            "    answer = _noema_solve(data)\n"
+            "    if not isinstance(answer, str): raise TypeError('solve must return str')\n"
+            "    try: return _noema_json.dumps(_noema_json.loads(answer), sort_keys=True, "
+            "ensure_ascii=False, separators=(',', ':'))\n"
+            "    except ValueError: return answer\n"
     )
+    result = run_python(response, tests, timeout=_SANDBOX_TIMEOUT,
+                        memory_mb=case.get("_memory_mb", 128))
     status = result["status"]
     passed, total = result["passed"], result["total"]
     return {
@@ -3617,3 +3647,1594 @@ def grade(case: dict, response: str) -> dict:
         "status": status,
         "details": result["details"],
     }
+
+
+# V4 references are exported as standalone source by reference().
+def _v4_p01(data: str) -> str:
+    import json
+    t = json.loads(data)
+    a = t["numbers"][:]
+    n = len(a)
+    trees = [[0] * (n + 1) for _ in range(2)]
+
+    def update(i, delta):
+        x = i + 1
+        signed = delta if i % 2 == 0 else -delta
+        while x <= n:
+            trees[0][x] += signed
+            trees[1][x] += signed * i
+            x += x & -x
+
+    def prefix(tree, x):
+        total = 0
+        while x:
+            total += tree[x]
+            x -= x & -x
+        return total
+
+    for i, x in enumerate(a):
+        update(i, abs(x))
+    origin, direction, answers = 0, 1, []
+    for op in t["operations"]:
+        kind = op[0]
+        if kind == "rotate":
+            origin = (origin - direction * op[1]) % n
+        elif kind == "reverse":
+            origin = (origin + direction * (n - 1)) % n
+            direction = -direction
+        elif kind in ("set", "swap"):
+            i = (origin + direction * op[1]) % n
+            j = (origin + direction * op[2]) % n if kind == "swap" else i
+            x, y = (a[j], a[i]) if kind == "swap" else (op[2], op[2])
+            if kind == "swap" and i == j:
+                continue
+            update(i, abs(x) - abs(a[i]))
+            a[i] = x
+            if kind == "swap":
+                update(j, abs(y) - abs(a[j]))
+                a[j] = y
+        else:
+            start = (origin + direction * op[1]) % n
+            left, done, ordinary, moment = op[2], 0, 0, 0
+            while left:
+                size = min(left, n - start if direction == 1 else start + 1)
+                lo, hi = ((start, start + size) if direction == 1
+                          else (start - size + 1, start + 1))
+                s = prefix(trees[0], hi) - prefix(trees[0], lo)
+                m = prefix(trees[1], hi) - prefix(trees[1], lo)
+                sign = (1 if start % 2 == 0 else -1) * (1 if done % 2 == 0 else -1)
+                ordinary += sign * s
+                moment += sign * (direction * m + (done + 1 - direction * start) * s)
+                done += size
+                left -= size
+                start = (start + direction * size) % n
+            answers.append([ordinary % 97, moment % 97])
+    return json.dumps(answers, separators=(",", ":"))
+
+
+def _v4_p02(data: str) -> str:
+    import json
+    t = json.loads(data)
+    active = {}
+
+    def change(a, b, delta):
+        pair = min(a, b), max(a, b)
+        active[pair] = active.get(pair, 0) + delta
+        if not active[pair]:
+            del active[pair]
+
+    def probe(lo, hi, threshold, rank):
+        events = {}
+        if lo > hi:
+            return [0, None]
+        for (a, b), copies in active.items():
+            a, b = max(a, lo), min(b, hi)
+            if a <= b:
+                events[a] = events.get(a, 0) + copies
+                events[b + 1] = events.get(b + 1, 0) - copies
+        count, coverage, previous, kth = 0, 0, None, None
+        for point, delta in sorted(events.items()):
+            if previous is not None and coverage >= threshold:
+                length = point - previous
+                if 0 <= rank - count < length:
+                    kth = previous + rank - count
+                count += length
+            coverage += delta
+            previous = point
+        return [count, kth]
+
+    for a, b in t["segments"]:
+        change(a, b, 1)
+    answers = [[probe(*q) for q in t["probes"][0]]]
+    for i, (op, a, b) in enumerate(t["events"], 1):
+        change(a, b, 1 if op == "add" else -1)
+        answers.append([probe(*q) for q in t["probes"][i]])
+    return json.dumps(answers, separators=(",", ":"))
+
+
+def _v4_p03(data: str) -> str:
+    import json
+    t = json.loads(data)
+    a, answers = t["tokens"][:], []
+    for op in t["operations"]:
+        if op[0] == "set":
+            a[op[1]] = op[2]
+        elif op[0] == "reverse":
+            a[op[1]:op[2]] = a[op[1]:op[2]][::-1]
+        elif op[0] == "rotate":
+            _, l, r, k = op
+            if r > l:
+                k %= r - l
+                part = a[l:r]
+                a[l:r] = part[-k:] + part[:-k] if k else part
+        else:
+            _, l, r, k, minimum, side = op
+            positions = {}
+            for i, token in enumerate(a[l:r]):
+                positions.setdefault(token, []).append(i)
+            items = [(token, len(pos), pos[0], pos[-1])
+                     for token, pos in positions.items() if len(pos) >= minimum]
+            items.sort(key=lambda x: (-x[1], x[2] if side == "first" else -x[3]))
+            answers.append([list(x) for x in items[:max(0, k)]])
+    return json.dumps(answers, ensure_ascii=False, separators=(",", ":"))
+
+
+def _v4_p04(data: str) -> str:
+    import heapq
+    import json
+    t = json.loads(data)
+    grid = t["grid"]
+    h, w, cap = len(grid), len(grid[0]), t["capacity"]
+    start, target = tuple(t["start"]), tuple(t["target"])
+    portals = {}
+    for r in range(h):
+        for c in range(w):
+            if grid[r][c] in "01":
+                portals.setdefault(grid[r][c], []).append((r, c))
+    sr, sc = start
+    ch = grid[sr][sc]
+    if ch in "#ABCX":
+        return '{"cost":-1,"ways":0}'
+    key = 1 << "abc".index(ch) if ch in "abc" else 0
+    initial = (sr, sc, key, int(ch == "!"), cap, 0)
+    dist, ways, queue = {initial: 0}, {initial: 1}, [(0, initial)]
+    mod = 1000000007
+    while queue:
+        cost, state = heapq.heappop(queue)
+        if dist[state] != cost:
+            continue
+        r, c, keys, switch, battery, parity = state
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nr, nc = r + dr, c + dc
+            if not (0 <= nr < h and 0 <= nc < w):
+                continue
+            cell = grid[nr][nc]
+            if cell == "#" or cell in "ABC" and not keys & (1 << "ABC".index(cell)):
+                continue
+            if cell == "X" and not switch or cell == "~" and not battery:
+                continue
+            step = int(cell) if cell in "234" else 1
+            new_parity = (parity + step) % 2
+            if cell == "E" and new_parity or cell == "O" and not new_parity:
+                continue
+            nk = keys | (1 << "abc".index(cell)) if cell in "abc" else keys
+            ns = switch ^ int(cell == "!")
+            nb = cap if cell == "+" else battery - int(cell == "~")
+            if cell in portals:
+                pair = portals[cell]
+                nr, nc = pair[1] if (nr, nc) == pair[0] else pair[0]
+            nxt = (nr, nc, nk, ns, nb, new_parity)
+            ncst = cost + step
+            if ncst < dist.get(nxt, 10**30):
+                dist[nxt], ways[nxt] = ncst, ways[state]
+                heapq.heappush(queue, (ncst, nxt))
+            elif ncst == dist[nxt]:
+                ways[nxt] = (ways[nxt] + ways[state]) % mod
+    goals = [s for s in dist if s[:2] == target
+             and s[2] & t["required_mask"] == t["required_mask"]
+             and (t["end_switch"] < 0 or s[3] == t["end_switch"])
+             and s[4] >= t["min_charge"]]
+    best = min((dist[s] for s in goals), default=-1)
+    count = sum(ways[s] for s in goals if dist[s] == best) % mod
+    return json.dumps({"cost": best, "ways": count}, separators=(",", ":"))
+
+
+def _v4_p05(data: str) -> str:
+    import json
+    t = json.loads(data)
+    a, b = t["a"], t["b"]
+    io, ie, do, de, sub, swap = t["costs"]
+    cap, mod = t["max_swaps"], 1000000007
+    n, m = len(a), len(b)
+    dp = [[{} for _ in range(m + 1)] for _ in range(n + 1)]
+    dp[0][0][("M", 0)] = (0, 1)
+
+    def relax(i, j, last, used, cost, count):
+        key = last, used
+        old = dp[i][j].get(key)
+        if old is None or cost < old[0]:
+            dp[i][j][key] = cost, count
+        elif cost == old[0]:
+            dp[i][j][key] = cost, (old[1] + count) % mod
+
+    for i in range(n + 1):
+        for j in range(m + 1):
+            for (last, used), (cost, count) in dp[i][j].items():
+                if i < n:
+                    relax(i + 1, j, "D", used, cost + (de if last == "D" else do), count)
+                if j < m:
+                    relax(i, j + 1, "I", used, cost + (ie if last == "I" else io), count)
+                if i < n and j < m:
+                    relax(i + 1, j + 1, "M", used, cost + (0 if a[i] == b[j] else sub), count)
+                if (used < cap and i + 1 < n and j + 1 < m
+                        and a[i] != a[i + 1] and a[i:i+2] == b[j:j+2][::-1]):
+                    relax(i + 2, j + 2, "M", used + 1, cost + swap, count)
+    end = dp[n][m].values()
+    best = min(x[0] for x in end)
+    return json.dumps([best, sum(c for v, c in end if v == best) % mod], separators=(",", ":"))
+
+
+def _v4_p06(data: str) -> str:
+    import json
+    t = json.loads(data)
+    s, budget, locked = t["text"], t["budget"], set(t["locked"])
+    n, inf, mod = len(s), 10**9, 1000000007
+    pairs = ("()", "[]", "{}")
+    alphabet = "()[]{}"
+
+    def penalty(i, ch):
+        old = s[i]
+        if old == "?":
+            return 0
+        if old == ch:
+            return 0
+        if i in locked or old not in alphabet:
+            return inf
+        a, b = alphabet.index(old), alphabet.index(ch)
+        return int(a // 2 != b // 2) + 2 * int(a % 2 != b % 2)
+
+    cost = [[inf] * (n + 1) for _ in range(n + 1)]
+    ways = [[0] * (n + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        cost[i][i], ways[i][i] = 0, 1
+    for size in range(2, n + 1, 2):
+        for l in range(n - size + 1):
+            r = l + size
+            for mid in range(l + 1, r, 2):
+                if cost[l + 1][mid] == inf or cost[mid + 1][r] == inf:
+                    continue
+                for opening, closing in pairs:
+                    x = (penalty(l, opening) + penalty(mid, closing)
+                         + cost[l + 1][mid] + cost[mid + 1][r])
+                    count = ways[l + 1][mid] * ways[mid + 1][r] % mod
+                    if x < cost[l][r]:
+                        cost[l][r], ways[l][r] = x, count
+                    elif x == cost[l][r] and x < inf:
+                        ways[l][r] = (ways[l][r] + count) % mod
+    valid = [(r - l, l, cost[l][r], ways[l][r])
+             for l in range(n) for r in range(l + 2, n + 1, 2) if cost[l][r] <= budget]
+    length = max((x[0] for x in valid), default=0)
+    return json.dumps({"length": length, "windows": [[l, c, w] for z, l, c, w in valid if z == length]},
+                      separators=(",", ":"))
+
+
+def _v4_p07(data: str) -> str:
+    import json
+    from functools import lru_cache
+    t = json.loads(data)
+    names = sorted(t["vertices"])
+    n = len(names)
+    index = {x: i for i, x in enumerate(names)}
+    pred = [0] * n
+    for a, b in t["edges"]:
+        pred[index[b]] |= 1 << index[a]
+    mask = 0
+    while True:
+        nxt = mask
+        for i in range(n):
+            if pred[i] & mask == pred[i]:
+                nxt |= 1 << i
+        if nxt == mask:
+            break
+        mask = nxt
+    full = (1 << n) - 1
+    if mask != full:
+        return "CYCLE"
+    windows = [t["windows"][name] for name in names]
+
+    def available(mask, i):
+        return not mask >> i & 1 and pred[i] & mask == pred[i] and windows[i][0] <= mask.bit_count() <= windows[i][1]
+
+    @lru_cache(None)
+    def finish(mask):
+        if mask == full:
+            return True
+        return any(available(mask, i) and finish(mask | 1 << i) for i in range(n))
+
+    if not finish(0):
+        return "IMPOSSIBLE"
+    count = [0] * (full + 1)
+    reachable = bytearray(full + 1)
+    count[0], reachable[0] = 1, 1
+    choices = [set() for _ in names]
+    for mask in range(full):
+        if not reachable[mask]:
+            continue
+        pos = mask.bit_count()
+        for i in range(n):
+            if available(mask, i) and finish(mask | 1 << i):
+                nxt = mask | 1 << i
+                reachable[nxt] = 1
+                count[nxt] = (count[nxt] + count[mask]) % 1000000007
+                choices[pos].add(names[i])
+    order, mask = [], 0
+    while mask != full:
+        for i in range(n):
+            if available(mask, i) and finish(mask | 1 << i):
+                order.append(names[i])
+                mask |= 1 << i
+                break
+    return json.dumps({"order": order, "count": count[full], "choices": [sorted(x) for x in choices]},
+                      ensure_ascii=False, separators=(",", ":"))
+
+
+def _v4_p08(data: str) -> str:
+    import json
+    t = json.loads(data)
+    s, depth = t["text"], t["depth"]
+    n, mod = len(s), 1000000007
+    if not n:
+        return '{"length":0,"ways":1}'
+    repetitions = {}
+    mirrors = set()
+    for l in range(n):
+        for r in range(l + 2, n + 1):
+            word = s[l:r]
+            repetitions[l, r] = [(l + k, (r - l) // k)
+                                  for k in range(1, (r - l) // 2 + 1)
+                                  if (r - l) % k == 0 and word[:k] * ((r - l) // k) == word]
+            if len(word) % 2 == 0 and word[:len(word)//2] == word[len(word)//2:][::-1]:
+                mirrors.add((l, r))
+    previous = None
+    for d in range(depth + 1):
+        cost = [[0] * (n + 1) for _ in range(n + 1)]
+        ways = [[0] * (n + 1) for _ in range(n + 1)]
+        for size in range(1, n + 1):
+            for l in range(n - size + 1):
+                r = l + size
+                best, count = size, 1
+                def consider(value, number):
+                    nonlocal best, count
+                    if value < best:
+                        best, count = value, number
+                    elif value == best:
+                        count = (count + number) % mod
+                for mid in range(l + 1, r):
+                    consider(cost[l][mid] + cost[mid][r], ways[l][mid] * ways[mid][r] % mod)
+                if d:
+                    pc, pw = previous
+                    for mid, k in repetitions.get((l, r), ()):
+                        consider(len(str(k)) + 2 + pc[l][mid], pw[l][mid])
+                    if (l, r) in mirrors:
+                        mid = (l + r) // 2
+                        consider(3 + pc[l][mid], pw[l][mid])
+                cost[l][r], ways[l][r] = best, count
+        previous = cost, ways
+    return json.dumps({"length": cost[0][n], "ways": ways[0][n]}, separators=(",", ":"))
+
+
+def _v4_p09(data: str) -> str:
+    import json
+    t = json.loads(data)
+    answer = []
+    for profile in t["profiles"]:
+        bases, allowed = profile["bases"], profile["allowed"]
+        states = {t["number"]: ((), 1)}
+        found = None
+        for pos in range(t["max_digits"]):
+            base, digits = bases[pos % len(bases)], set(allowed[pos % len(bases)])
+            following, endings = {}, []
+            for value, (suffix, count) in states.items():
+                for digit in digits:
+                    if (value - digit) % base:
+                        continue
+                    quotient = (value - digit) // base
+                    word = (digit,) + suffix
+                    if quotient == 0 and (digit != 0 or pos == 0):
+                        endings.append((word, count))
+                    else:
+                        old = following.get(quotient)
+                        following[quotient] = ((min(old[0], word), old[1] + count)
+                                               if old else (word, count))
+            if endings:
+                found = [list(min(x[0] for x in endings)), sum(x[1] for x in endings)]
+                break
+            states = following
+        answer.append(found if found is not None else [None, 0])
+    return json.dumps(answer, separators=(",", ":"))
+
+
+def _v4_p10(data: str) -> str:
+    import json
+    t = json.loads(data)
+    groups = {}
+    for denom, limit, unit, activation, group in t["coins"]:
+        groups.setdefault(group, []).append((denom, limit, unit, activation))
+    amount, active, mod = t["amount"], t["active"], 1000000007
+    dp = {(0, 0): (0, 0, 1)}
+    for coins in groups.values():
+        nxt = dict(dp)
+        for (value, used), (fee, number, ways) in dp.items():
+            if used >= active:
+                continue
+            for denom, limit, unit, activation in coins:
+                for k in range(1, min(limit, (amount - value) // denom) + 1):
+                    key = value + k * denom, used + 1
+                    candidate = fee + k * unit + activation, number + k
+                    old = nxt.get(key)
+                    if old is None or candidate < old[:2]:
+                        nxt[key] = (*candidate, ways)
+                    elif candidate == old[:2]:
+                        nxt[key] = (*candidate, (old[2] + ways) % mod)
+        dp = nxt
+    result = dp.get((amount, active))
+    return json.dumps({"fee": result[0] if result else None, "coins": result[1] if result else None,
+                       "ways": result[2] if result else 0}, separators=(",", ":"))
+
+
+def _v4_p11(data: str) -> str:
+    import json
+    t = json.loads(data)
+    a = [row[:] for row in t["matrix"]]
+    checkpoints, answers = [], []
+    for op in t["actions"]:
+        kind = op[0]
+        if kind == "begin":
+            checkpoints.append([row[:] for row in a])
+        elif kind == "commit":
+            checkpoints.pop()
+        elif kind == "rollback":
+            a = checkpoints.pop()
+        elif kind == "cw":
+            a = [list(row) for row in zip(*a[::-1])]
+        elif kind == "ccw":
+            a = [list(row) for row in zip(*a)][::-1]
+        elif kind == "slide":
+            _, r, k = op
+            k %= len(a[r])
+            if k:
+                a[r] = a[r][-k:] + a[r][:-k]
+        elif kind == "turn":
+            _, r, c, size = op
+            square = [row[c:c+size] for row in a[r:r+size]]
+            for i, row in enumerate(zip(*square[::-1])):
+                a[r+i][c:c+size] = row
+        elif kind == "set":
+            _, r, c, x = op
+            a[r][c] = x
+        elif kind == "add":
+            _, r0, c0, r1, c1, x = op
+            for r in range(r0, r1 + 1):
+                for c in range(c0, c1 + 1):
+                    a[r][c] += x
+        else:
+            _, r0, c0, r1, c1 = op
+            cells = [(a[r][c], r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)]
+            if kind == "sum":
+                answers.append(sum(x for x, _, _ in cells))
+            else:
+                value, r, c = min(cells)
+                answers.append([value, sum(x == value for x, _, _ in cells), [r, c]])
+    return json.dumps({"matrix": a, "answers": answers}, separators=(",", ":"))
+
+
+def _v4_p12(data: str) -> str:
+    import json
+    from fractions import Fraction
+    t = json.loads(data)
+    a, answers = t["numbers"][:], []
+    for op in t["operations"]:
+        if op[0] == "set":
+            a[op[1]] = op[2]
+        elif op[0] == "add":
+            _, l, r, delta = op
+            for i in range(l, r):
+                a[i] += delta
+        else:
+            _, l, r, k = op
+            part = sorted(a[l:r])
+            pivot = part[k-1]
+            median = Fraction(part[(len(part)-1)//2] + part[len(part)//2], 2)
+            answers.append([part[0], part[-1], pivot, str(median), sum(part[:k]),
+                            sum(abs(x - pivot) for x in part)])
+    return json.dumps(answers, separators=(",", ":"))
+
+
+def _v4_p13(data: str) -> str:
+    import json
+    from collections import deque
+    t = json.loads(data)
+    links = t["links"]
+    answers = []
+    for q in t["queries"]:
+        path = q["path"]
+        parts = [] if path.startswith("/") else [x for x in q["cwd"].split("/") if x]
+        pending = deque(x for x in path.split("/") if x)
+        followed, failed = [], False
+        while pending:
+            component = pending.popleft()
+            if component == ".":
+                continue
+            if component == "..":
+                if parts:
+                    parts.pop()
+                continue
+            parts.append(component)
+            name = "/" + "/".join(parts)
+            if name not in links or (q["nofollow"] and not pending):
+                continue
+            if len(followed) == q["limit"]:
+                failed = True
+                break
+            followed.append(name)
+            parts.pop()
+            target = links[name]
+            if target.startswith("/"):
+                parts.clear()
+            pending.extendleft(reversed([x for x in target.split("/") if x]))
+        answers.append(["LOOP", None, followed] if failed else
+                       ["OK", "/" + "/".join(parts), followed])
+    return json.dumps(answers, ensure_ascii=False, separators=(",", ":"))
+
+
+def _v4_p14(data: str) -> str:
+    import json
+    t = json.loads(data)
+    start, n, width = t["start"], t["count"], t["width"]
+
+    def decode(row):
+        raw = row["payload"]
+        if len(raw) != 2 * width or any(c not in "0123456789abcdefABCDEF" for c in raw):
+            return None
+        b = bytes.fromhex(raw)
+        return int.from_bytes(b, "big") if sum(b) % 256 == row["crc"] else None
+
+    known, corrupt = {}, set()
+    for row in t["fragments"]:
+        i = row["seq"] - start
+        if not 0 <= i < n:
+            continue
+        value = decode(row)
+        if value is None:
+            corrupt.add(i)
+        elif i not in known:
+            known[i] = value
+    rows = []
+    for row in t["parity"]:
+        rhs = decode(row)
+        if rhs is None or any(not start <= s < start + n for s in row["terms"]):
+            continue
+        mask = 0
+        for s in row["terms"]:
+            i = s - start
+            if i in known:
+                rhs ^= known[i]
+            else:
+                mask ^= 1 << i
+        rows.append([mask, rhs])
+    pivot = 0
+    for i in range(n):
+        bit = 1 << i
+        found = next((j for j in range(pivot, len(rows)) if rows[j][0] & bit), None)
+        if found is None:
+            continue
+        rows[pivot], rows[found] = rows[found], rows[pivot]
+        for j in range(len(rows)):
+            if j != pivot and rows[j][0] & bit:
+                rows[j][0] ^= rows[pivot][0]
+                rows[j][1] ^= rows[pivot][1]
+        pivot += 1
+    recovered = set()
+    for mask, value in rows:
+        if mask and mask & (mask - 1) == 0:
+            i = mask.bit_length() - 1
+            known[i] = value
+            recovered.add(i)
+    missing = [start + i for i in range(n) if i not in known]
+    message = None if missing else b"".join(known[i].to_bytes(width, "big") for i in range(n)).hex().upper()
+    return json.dumps({"message": message, "missing": missing, "corrupt": sorted(start+i for i in corrupt),
+                       "recovered": sorted(start+i for i in recovered)}, separators=(",", ":"))
+
+
+def _v4_p15(data: str) -> str:
+    import json
+    t = json.loads(data)
+    jobs = sorted(t["jobs"], key=lambda x: (x["start"], x["end"]))
+    names = sorted({x["group"] for x in jobs} | set(t["required"])
+                   | {g for pair in t["incompatible"] for g in pair}
+                   | set(t["requires"]) | {g for seq in t["requires"].values() for g in seq})
+    ids = {g: i for i, g in enumerate(names)}
+    required = sum(1 << ids[g] for g in set(t["required"]))
+    needs, banned = [0] * len(names), [0] * len(names)
+    for g, seq in t["requires"].items():
+        needs[ids[g]] = sum(1 << ids[x] for x in set(seq))
+    for a, b in t["incompatible"]:
+        banned[ids[a]] |= 1 << ids[b]
+        banned[ids[b]] |= 1 << ids[a]
+    delays = {(a, b): d for a, b, d in t["delays"]}
+    mod = 1000000007
+    ending = []
+    for j, job in enumerate(jobs):
+        group = ids[job["group"]]
+        bit = 1 << group
+        states = {}
+        if not needs[group]:
+            states[bit] = (job["value"], 1)
+        for i in range(j):
+            prev = jobs[i]
+            if job["start"] < prev["end"] + t["cooldown"] + delays.get((prev["group"], job["group"]), 0):
+                continue
+            for mask, (score, ways) in ending[i].items():
+                if mask & (bit | banned[group]) or mask & needs[group] != needs[group]:
+                    continue
+                key, value = mask | bit, score + job["value"]
+                old = states.get(key)
+                if old is None or value > old[0]:
+                    states[key] = value, ways
+                elif value == old[0]:
+                    states[key] = value, (old[1] + ways) % mod
+        ending.append(states)
+    candidates = [(score, ways) for states in ending for mask, (score, ways) in states.items()
+                  if mask.bit_count() == t["exact_count"] and mask & required == required]
+    if t["exact_count"] == 0 and not required:
+        candidates.append((0, 1))
+    best = max((x[0] for x in candidates), default=None)
+    ways = sum(x[1] for x in candidates if x[0] == best) % mod
+    return json.dumps({"max": best, "ways": ways}, separators=(",", ":"))
+
+
+def _v4_p16(data: str) -> str:
+    import json
+    t = json.loads(data)
+    raw = bytearray.fromhex(t["hex"])
+
+    def advance(x):
+        return ((x << 1) ^ (0x1021 if x & 0x8000 else 0)) & 65535
+
+    crc = t["init"]
+    for byte in raw:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = advance(crc)
+    syndrome = crc ^ t["target"]
+    effects = [0] * (8 * len(raw))
+    x = 0x1021
+    for i in range(len(effects) - 1, -1, -1):
+        effects[i] = x
+        x = advance(x)
+    allowed = [i for i in range(len(effects)) if i not in set(t["protected"])]
+    weights, limit = t["penalties"], t["limit"]
+    best = (0, 0, ()) if syndrome == 0 else None
+
+    def consider(bits):
+        nonlocal best
+        candidate = sum(weights[i] for i in bits), len(bits), tuple(bits)
+        if best is None or candidate < best:
+            best = candidate
+
+    pairs = {}
+    for pos, k in enumerate(allowed):
+        if limit >= 1 and effects[k] == syndrome:
+            consider([k])
+        if limit >= 3 and syndrome ^ effects[k] in pairs:
+            _, ij = pairs[syndrome ^ effects[k]]
+            consider([*ij, k])
+        if limit >= 2:
+            for i in allowed[:pos]:
+                effect = effects[i] ^ effects[k]
+                if effect == syndrome:
+                    consider([i, k])
+                if limit >= 3:
+                    candidate = weights[i] + weights[k], (i, k)
+                    if effect not in pairs or candidate < pairs[effect]:
+                        pairs[effect] = candidate
+    if best is None:
+        return '{"bits":null,"hex":null,"cost":null}'
+    bits = best[2]
+    for i in bits:
+        raw[i // 8] ^= 1 << (7 - i % 8)
+    return json.dumps({"bits": list(bits), "hex": raw.hex().upper(), "cost": best[0]}, separators=(",", ":"))
+
+
+def _v4_p17(data: str) -> str:
+    import json
+    t = json.loads(data)
+    parent, weights = t["parent"], t["weights"][:]
+    n = len(parent)
+    children = [[] for _ in parent]
+    depth = [0] * n
+    up = [[0] * n for _ in range(n.bit_length())]
+    for i in range(1, n):
+        children[parent[i]].append(i)
+        depth[i] = depth[parent[i]] + 1
+        up[0][i] = parent[i]
+    for k in range(1, len(up)):
+        for i in range(n):
+            up[k][i] = up[k-1][up[k-1][i]]
+    tin, tout, timer = [0] * n, [0] * n, 0
+    stack = [(0, False)]
+    while stack:
+        v, leaving = stack.pop()
+        if leaving:
+            tout[v] = timer
+        else:
+            tin[v] = timer
+            timer += 1
+            stack.append((v, True))
+            stack.extend((c, False) for c in reversed(children[v]))
+
+    def ascend(v, steps):
+        for k in range(len(up)):
+            if steps >> k & 1:
+                v = up[k][v]
+        return v
+
+    def lca(a, b):
+        if depth[a] < depth[b]:
+            a, b = b, a
+        a = ascend(a, depth[a] - depth[b])
+        if a == b:
+            return a
+        for k in range(len(up)-1, -1, -1):
+            if up[k][a] != up[k][b]:
+                a, b = up[k][a], up[k][b]
+        return up[0][a]
+
+    paths, subtree = [0] * (n + 1), [0] * (n + 1)
+    def add(tree, i, value):
+        i += 1
+        while i <= n:
+            tree[i] += value
+            i += i & -i
+    def prefix(tree, i):
+        value = 0
+        while i:
+            value += tree[i]
+            i -= i & -i
+        return value
+    def change(v, delta):
+        add(paths, tin[v], delta)
+        add(paths, tout[v], -delta)
+        add(subtree, tin[v], delta)
+    for i in range(1, n):
+        change(i, weights[i])
+    answers = []
+    for op in t["operations"]:
+        if op[0] == "set":
+            _, v, value = op
+            change(v, value - weights[v])
+            weights[v] = value
+            continue
+        _, root, u, v, k, x = op
+        common = lca(u, v)
+        reroot = max((common, lca(u, root), lca(v, root)), key=lambda a: depth[a])
+        first = depth[u] - depth[common]
+        length = first + depth[v] - depth[common]
+        kth = (-1 if not 0 <= k <= length else
+               ascend(u, k) if k <= first else ascend(v, length - k))
+        distance = prefix(paths, tin[u]+1) + prefix(paths, tin[v]+1) - 2*prefix(paths, tin[common]+1)
+        total = prefix(subtree, n)
+        if x == root:
+            inside = total
+        elif tin[x] <= tin[root] < tout[x]:
+            child = ascend(root, depth[root] - depth[x] - 1)
+            inside = total - (prefix(subtree, tout[child]) - prefix(subtree, tin[child]))
+        else:
+            inside = prefix(subtree, tout[x]) - prefix(subtree, tin[x]+1)
+        answers.append([reroot, distance, kth, inside])
+    return json.dumps(answers, separators=(",", ":"))
+
+
+def _v4_p18(data: str) -> str:
+    import json
+    t = json.loads(data)
+    s, n = t["text"], len(t["text"])
+    required, forbidden = set(t["required"]), set(t["forbidden"])
+    if required & forbidden:
+        return '{"cost":null,"pieces":null,"ways":0,"cuts":[]}'
+    pal = [[False] * (n+1) for _ in range(n+1)]
+    for r in range(1, n+1):
+        for l in range(r-1, -1, -1):
+            pal[l][r] = s[l] == s[r-1] and (r-l < 3 or pal[l+1][r-1])
+    dp = [dict() for _ in range(n+1)]
+    dp[0][0] = (0, 1, ())
+    mod = 1000000007
+    for r in range(1, n+1):
+        if r < n and r in forbidden:
+            continue
+        for l in range(r):
+            if not pal[l][r] or any(l < x < r for x in required):
+                continue
+            for pieces, (cost, ways, cuts) in dp[l].items():
+                if pieces >= t["max_parts"]:
+                    continue
+                value = cost + t["fees"][r-l-1] + (t["cut_fees"][l-1] if l else 0)
+                path = cuts + ((l,) if l else ())
+                old = dp[r].get(pieces+1)
+                if old is None or value < old[0]:
+                    dp[r][pieces+1] = value, ways, path
+                elif value == old[0]:
+                    dp[r][pieces+1] = value, (old[1] + ways) % mod, min(old[2], path)
+    options = [(cost, parts, ways, cuts) for parts, (cost, ways, cuts) in dp[n].items()
+               if t["min_parts"] <= parts <= t["max_parts"]]
+    if not options:
+        return '{"cost":null,"pieces":null,"ways":0,"cuts":[]}'
+    cost, parts, ways, cuts = min(options, key=lambda x: x[:2])
+    return json.dumps({"cost": cost, "pieces": parts, "ways": ways, "cuts": list(cuts)}, separators=(",", ":"))
+
+
+def _v4_p19(data: str) -> str:
+    import json
+    import re
+    t = json.loads(data)
+    line, variables = t["line"], dict(t["vars"])
+    dollar = chr(36) + "{"
+
+    def parameter(i, depth):
+        if depth > 16:
+            raise ValueError()
+        j = i + 2
+        while j < len(line) and line[j] not in ":}":
+            j += 1
+        name = line[i+2:j]
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name) or j == len(line):
+            raise ValueError()
+        if line[j] == "}":
+            return ("var", name, "", ()), j + 1
+        mode = line[j:j+2]
+        if mode not in (":-", ":+", ":="):
+            raise ValueError()
+        j += 2
+        nodes = []
+        while j < len(line) and line[j] != "}":
+            if line.startswith(dollar, j):
+                node, j = parameter(j, depth + 1)
+                nodes.append(node)
+            elif line[j] == "\\":
+                j += 1
+                if j == len(line):
+                    raise ValueError()
+                nodes.append(("lit", line[j]))
+                j += 1
+            else:
+                nodes.append(("lit", line[j]))
+                j += 1
+        if j == len(line):
+            raise ValueError()
+        return ("var", name, mode, nodes), j + 1
+
+    def expand(nodes):
+        out = []
+        for node in nodes:
+            if node[0] == "lit":
+                out.append(node[1])
+                continue
+            _, name, mode, word = node
+            value = variables.get(name, "")
+            if mode == ":+":
+                value = expand(word) if value else ""
+            elif mode in (":-", ":=") and not value:
+                value = expand(word)
+                if mode == ":=":
+                    variables[name] = value
+            out.append(value)
+        return "".join(out)
+
+    try:
+        tokens, current, state, active, i = [], [], "", False, 0
+        while i < len(line):
+            ch = line[i]
+            if ch in ("'", '"') and (not state or state == ch):
+                state = "" if state else ch
+                active = True
+                i += 1
+            elif ch == "\\" and state != "'":
+                i += 1
+                if i == len(line):
+                    raise ValueError()
+                current.append(("lit", line[i]))
+                active = True
+                i += 1
+            elif line.startswith(dollar, i) and state != "'":
+                node, i = parameter(i, 0)
+                current.append(node)
+                active = True
+            elif ch in " \t" and not state:
+                if active:
+                    tokens.append(current)
+                    current, active = [], False
+                i += 1
+            else:
+                current.append(("lit", ch))
+                active = True
+                i += 1
+        if state:
+            raise ValueError()
+        if active:
+            tokens.append(current)
+        return json.dumps({"tokens": [expand(x) for x in tokens], "vars": variables},
+                          ensure_ascii=False, separators=(",", ":"))
+    except (ValueError, RecursionError):
+        return "ERROR"
+
+
+def _v4_p20(data: str) -> str:
+    import json
+    import math
+    import re
+    from fractions import Fraction
+    t = json.loads(data)
+    source = t["expression"]
+    try:
+        tokens = re.findall(r"[A-Za-z_][A-Za-z_0-9]*|[0-9]+|\|\||&&|<=|>=|==|!=|[()+*/%^!,:?<>-]", source)
+        if "".join(tokens) != re.sub(r"\s+", "", source):
+            raise ValueError()
+        pos = 0
+        def peek():
+            return tokens[pos] if pos < len(tokens) else ""
+        def take(want=None):
+            nonlocal pos
+            if pos == len(tokens) or want is not None and tokens[pos] != want:
+                raise ValueError()
+            token = tokens[pos]
+            pos += 1
+            return token
+        def atom():
+            token = take()
+            if token == "(":
+                result = conditional()
+                take(")")
+                return result
+            if token.isdecimal():
+                return ("num", Fraction(int(token)))
+            if not (token[0].isalpha() or token[0] == "_"):
+                raise ValueError()
+            if peek() != "(":
+                return ("var", token)
+            take("(")
+            args = []
+            if peek() != ")":
+                args.append(conditional())
+                while peek() == ",":
+                    take(",")
+                    args.append(conditional())
+            take(")")
+            arity = {"abs": 1, "floor": 1, "ceil": 1, "min": 2, "max": 2, "gcd": 2, "lcm": 2}
+            if arity.get(token) != len(args):
+                raise ValueError()
+            return ("call", token, args)
+        def power():
+            node = atom()
+            while peek() == "!":
+                take("!")
+                node = ("fact", node)
+            if peek() == "^":
+                take("^")
+                node = ("^", node, unary())
+            return node
+        def unary():
+            if peek() in ("+", "-"):
+                return ("unary", take(), unary())
+            return power()
+        def binary(next_level, ops):
+            node = next_level()
+            while peek() in ops:
+                node = (take(), node, next_level())
+            return node
+        def product():
+            return binary(unary, ("*", "/", "%"))
+        def sum_expr():
+            return binary(product, ("+", "-"))
+        def comparison():
+            node = sum_expr()
+            if peek() in ("<", "<=", ">", ">=", "==", "!="):
+                node = (take(), node, sum_expr())
+            return node
+        def conjunction():
+            return binary(comparison, ("&&",))
+        def disjunction():
+            return binary(conjunction, ("||",))
+        def conditional():
+            node = disjunction()
+            if peek() == "?":
+                take("?")
+                yes = conditional()
+                take(":")
+                node = ("?", node, yes, conditional())
+            return node
+        tree = conditional()
+        if pos != len(tokens):
+            raise ValueError()
+
+        def integer(x):
+            if x.denominator != 1:
+                raise ValueError()
+            return x.numerator
+        def evaluate(node):
+            op = node[0]
+            if op == "num":
+                return node[1]
+            if op == "var":
+                return Fraction(*t["vars"][node[1]])
+            if op == "unary":
+                x = evaluate(node[2])
+                return x if node[1] == "+" else -x
+            if op == "fact":
+                x = integer(evaluate(node[1]))
+                if not 0 <= x <= 12:
+                    raise ValueError()
+                return Fraction(math.factorial(x))
+            if op == "call":
+                name, args = node[1], [evaluate(x) for x in node[2]]
+                if name in ("gcd", "lcm"):
+                    f = math.gcd if name == "gcd" else math.lcm
+                    return Fraction(f(*(integer(x) for x in args)))
+                f = {"abs": abs, "floor": math.floor, "ceil": math.ceil,
+                     "min": min, "max": max}[name]
+                return Fraction(f(*args))
+            x = evaluate(node[1])
+            if op == "?":
+                return evaluate(node[2] if x else node[3])
+            if op == "&&":
+                return Fraction(bool(x) and bool(evaluate(node[2])))
+            if op == "||":
+                return Fraction(bool(x) or bool(evaluate(node[2])))
+            y = evaluate(node[2])
+            if op == "+": return x + y
+            if op == "-": return x - y
+            if op == "*": return x * y
+            if op == "/": return x / y
+            if op == "%": return Fraction(integer(x) % integer(y))
+            if op == "^":
+                k = integer(y)
+                if abs(k) > 12:
+                    raise ValueError()
+                return x ** k
+            return Fraction({"<": x < y, "<=": x <= y, ">": x > y,
+                             ">=": x >= y, "==": x == y, "!=": x != y}[op])
+        return str(evaluate(tree))
+    except ZeroDivisionError:
+        return "DIV0"
+    except (ValueError, KeyError, OverflowError, RecursionError, IndexError, TypeError):
+        return "ERROR"
+
+
+_V4_SPECS = {
+    "P01": ("Circular mutable checksum",
+        "Input {numbers:[int],operations:[...]}, numbers nonempty. Maintain a circularly indexed "
+        "logical array. ['rotate',k] rotates it right by signed k, ['reverse'] reverses the logical "
+        "array, ['set',i,x] and ['swap',i,j] use current 0-based logical indices. "
+        "['query',i,length] reads length consecutive entries from i, wrapping at the end, "
+        "1<=length<=n. For the read values x_j, j starting at 0, return "
+        "[sum((-1)^j*abs(x_j)) mod 97, sum((-1)^j*(j+1)*abs(x_j)) mod 97]. "
+        "Return a compact JSON array of query results in order."),
+    "P02": ("Thresholded dynamic interval coverage",
+        "Input {segments:[[a,b]],events:[['add'|'remove',a,b]],probes:[...]}. Endpoints are "
+        "signed integers; normalize each pair. Maintain a multiset of inclusive integer intervals. "
+        "Remove one guaranteed present copy. probes has len(events)+1 entries, each a list of "
+        "[lo,hi,k,rank] queries for the initial or corresponding post-event state. Count integers "
+        "in inclusive [lo,hi] covered by at least k copies (k>=1), and find their zero-based "
+        "rank-th smallest integer, or null for an invalid rank. lo>hi has count 0. Return nested "
+        "compact JSON arrays by snapshot, then query, with [count,kth_or_null] per query. "
+        "Coordinates can be huge; do not enumerate them."),
+    "P03": ("Mutable frequency podium under sequence edits",
+        "Input {tokens:[string],operations:[...]}. All indices are valid. ['set',i,s] replaces "
+        "one token, ['reverse',l,r] reverses half-open [l,r), ['rotate',l,r,k] rotates that "
+        "slice right by signed k (empty is unchanged). ['top',l,r,k,minimum,side] examines "
+        "the current half-open slice. Keep distinct tokens occurring at least minimum (>=1) "
+        "times. Rank by decreasing count, then by earliest first local index when side='first', "
+        "or latest last local index when side='last'. Return up to max(0,k) records "
+        "[token,count,first_local_index,last_local_index] per top operation, in compact JSON. "
+        "Tokens compare by exact Unicode code points."),
+    "P04": ("Routes with parity gates, switches and battery",
+        "Input {grid:[strings],start:[r,c],target:[r,c],capacity:int,required_mask:int,"
+        "end_switch:int,min_charge:int}. Move orthogonally inside a rectangular grid. '#' is "
+        "blocked; a,b,c collect permanent keys (bits 1,2,4), A,B,C require matching keys. "
+        "'!' toggles a switch on entry; 'X' requires it on. '~' consumes one battery unit "
+        "on entry and cannot be entered at zero; '+' refills to capacity. 'E'/'O' require "
+        "even/odd total cost AFTER entry. Each portal symbol '0' or '1' occurs exactly twice "
+        "if used and teleports to its partner on entry without chaining. Digits 2,3,4 cost "
+        "their value to enter; every other traversable cell costs 1. Start costs zero, has "
+        "full battery, switch off, collects a starting key and toggles if '!'; starting on "
+        "#, A/B/C or X is invalid. No other entry effects occur at start. Goal requires all "
+        "required_mask bits, switch equal to end_switch (or any if -1), and battery >= "
+        "min_charge. Return compact JSON {'cost':minimum_cost_or_-1,'ways':number_of_"
+        "minimum_cost_entered_cell_sequences_mod_1000000007}."),
+    "P05": ("Affine-gap alignment with limited adjacent swaps",
+        "Input {a:string,b:string,costs:[insert_open,insert_extend,delete_open,delete_extend,"
+        "substitute,swap],max_swaps:int}. Align Unicode code points left to right. At each step "
+        "consume one source and one target (match cost 0 or substitute), delete one source, "
+        "insert one target, or consume two distinct adjacent source characters matching the "
+        "reverse of the next two target characters (swap). Swap steps use the budget. A "
+        "maximal consecutive run of insertions/deletions costs open+(length-1)*extend for its "
+        "kind. Count minimum-cost distinct alignment step sequences modulo 1000000007; return "
+        "compact JSON [cost,ways]. All costs positive. Swaps do not overlap other steps."),
+    "P06": ("Minimum-cost bracket repair windows",
+        "Input {text:string,budget:nonnegative int,locked:[indices]}. Find longest nonempty "
+        "even-length contiguous substrings repairable to a balanced string over ()[]{}. '?' "
+        "can become any bracket at cost 0. Other non-brackets are immutable separators. "
+        "A locked bracket cannot change. For an unlocked bracket, changing type (round, "
+        "square, curly) costs 1, changing direction (open/close) costs 2, and costs add. "
+        "Accept if minimum repair cost <= budget. Return compact JSON {'length':max_length_"
+        "or_0,'windows':[[start,minimum_cost,number_of_distinct_minimum_cost_repaired_strings],"
+        "...]} for all maximum-length windows in ascending start order; count modulo 1000000007."),
+    "P07": ("Time-windowed topological schedules",
+        "Input {vertices:[distinct strings],edges:[[before,after]],windows:{vertex:[earliest,"
+        "latest]}}. At most 15 vertices. Assign every vertex a distinct position 0..n-1 "
+        "inside its inclusive window and respect all directed edges. Duplicate edges do not "
+        "matter; self-loops are cycles. Return literal CYCLE if the graph is cyclic, otherwise "
+        "IMPOSSIBLE if no schedule meets windows. Else return compact JSON {'order':"
+        "lexicographically smallest valid order,'count':number of valid orders modulo "
+        "1000000007,'choices':[sorted distinct vertices that can occupy position i in some "
+        "valid order, for each i]}."),
+    "P08": ("Depth-limited repetition and mirror expression trees",
+        "Input {text:string,depth:int 0..4}. A nonempty RAW literal costs its Unicode length. "
+        "CONCAT of two nonempty expressions costs the sum. REPEAT(k,x), k>=2, expands to k "
+        "copies of x and costs len(decimal k)+2+cost(x). MIRROR(x) expands to x followed by "
+        "reverse(x) and costs 3+cost(x). At most depth unary REPEAT/MIRROR nodes may occur "
+        "on any root-to-leaf path; CONCAT does not consume depth. Count distinct minimum-cost "
+        "parse trees modulo 1000000007, including distinct split positions and unary choices. "
+        "Empty text has cost 0 and one tree. Return compact JSON {'length':cost,'ways':count}."),
+    "P09": ("Constrained periodic negative-base representations",
+        "Input {number:signed int,max_digits:1..60,profiles:[{bases:[negative_base],"
+        "allowed:[[signed_digit,...],...]}]}. Each base is -16..-2 and allowed has one "
+        "nonempty list per phase; digits are distinct integers in [-(abs(base)-1),"
+        "abs(base)-1]. Position 0 is least significant and uses phase position modulo "
+        "number of bases. Its digit d contributes d times the product of all previous "
+        "bases. For each profile find representations of number using 1..max_digits digits, "
+        "no leading zero except the single digit zero. Minimize length, then choose the "
+        "lexicographically smallest MSD-first integer digit list. Count ALL shortest "
+        "representations. Return compact JSON [[digits,count],...] in profile order, "
+        "or [null,0] for an impossible profile."),
+    "P10": ("Bounded coins with exclusive families and activation costs",
+        "Input {coins:[[denom,limit,unit_fee,activation_fee,group],...],amount:nonnegative int,"
+        "active:nonnegative int}. Positive denominations, nonnegative limits, signed fees. "
+        "Choose bounded counts summing to amount, using exactly active distinct coin types, "
+        "and at most one type per group. Types are distinguished by input index. A used type "
+        "costs activation_fee+count*unit_fee. Minimize (total_fee,total_coins) "
+        "lexicographically and count optimal count vectors modulo 1000000007. Return compact "
+        "JSON {'fee':fee_or_null,'coins':number_or_null,'ways':count}; impossible gives "
+        "null,null,0."),
+    "P11": ("Transactional matrix transforms and rectangle witnesses",
+        "Input {matrix:[nonempty rectangular integer rows],actions:[...]}. ['cw'] and ['ccw'] "
+        "rotate the entire matrix 90 degrees; ['slide',r,k] rotates row r right by signed k; "
+        "['turn',r,c,size] rotates the indicated in-bounds square clockwise. ['set',r,c,x] "
+        "replaces a cell, ['add',r0,c0,r1,c1,x] adds x to the inclusive rectangle. "
+        "['sum',r0,c0,r1,c1] returns its sum. ['min',r0,c0,r1,c1] returns "
+        "[minimum,multiplicity,[first_row,first_col]] with row-major tie breaking. "
+        "['begin'] saves the whole current matrix including orientation, ['commit'] discards "
+        "the latest savepoint, ['rollback'] restores it. Savepoints are always valid. "
+        "Coordinates refer to current orientation. Return compact JSON {'matrix':final_matrix,"
+        "'answers':[query_results]}."),
+    "P12": ("Range-add order statistics and absolute deviations",
+        "Input {numbers:[int],operations:[...]}. ['set',i,x] replaces a value. "
+        "['add',l,r,delta] adds delta to every index in half-open [l,r). "
+        "['query',l,r,k] uses nonempty [l,r), 1<=k<=r-l. Return "
+        "[minimum,maximum,kth_smallest,exact_median_string,sum_of_k_smallest,"
+        "sum_of_absolute_deviations_from_kth] per query. Median is the reduced exact "
+        "average of the two middle values, or the middle integer for odd length. Return "
+        "a compact JSON array in query order."),
+    "P13": ("Per-query symbolic link resolution with traces",
+        "Input {links:{canonical_absolute_path:target_string},queries:[{cwd,path,nofollow,"
+        "limit},...]}. cwd is an already resolved canonical absolute directory. Split paths "
+        "on '/', ignoring empty pieces. '.' is a no-op; '..' pops a component unless at root. "
+        "Absolute paths start at root, relative ones at cwd. After appending an ordinary "
+        "component, follow any matching link immediately, except when nofollow is true and "
+        "there are NO remaining components. Relative link targets start in the link's "
+        "containing directory, absolute targets at root. Record each followed absolute link "
+        "path in order. If another follow would exceed limit, return ['LOOP',null,trace] "
+        "without recording that link. Otherwise return ['OK',canonical_path,trace]. Return "
+        "compact JSON results in query order."),
+    "P14": ("Recover packets from linear XOR equations",
+        "Input {start:int,count:int,width:positive int,fragments:[{seq,payload,crc}],"
+        "parity:[{terms:[seq],payload,crc}]}. Required seqs are [start,start+count). "
+        "Payload must be exactly width bytes encoded as hex; crc is byte sum mod 256. "
+        "Ignore out-of-range fragments. Mark an in-range seq corrupt if ANY of its "
+        "fragments is invalid; keep its FIRST valid payload. Ignore invalid parity or any "
+        "parity containing an out-of-range seq. A parity payload is the XOR of all its "
+        "terms, including repeated terms (which cancel in pairs). Valid equations are "
+        "consistent with the retained fragments. Recover every uniquely determined "
+        "missing payload from the full system of XOR equations, even when no equation "
+        "initially has one unknown. Return compact JSON {'message':uppercase concatenated "
+        "hex or null if incomplete,'missing':sorted seqs,'corrupt':sorted seqs,"
+        "'recovered':sorted newly determined seqs}."),
+    "P15": ("Group-constrained scheduling with directional delays",
+        "Input {jobs:[{start,end,value,group}],cooldown:int,delays:[[from_group,to_group,"
+        "extra_delay]],requires:{group:[earlier_groups]},incompatible:[[group,group]],"
+        "required:[group],exact_count:int}. Jobs occupy [start,end), start<end. Select "
+        "exactly exact_count jobs, at most one per group. In chronological order each next "
+        "job must start >= previous.end+cooldown+the directional delay (default 0). "
+        "Every group's requires must already have been selected earlier. Incompatible groups "
+        "cannot both appear, and all required groups must appear. Maximize signed total "
+        "value and count distinct optimal job-index subsets mod 1000000007. Return compact "
+        "JSON {'max':value_or_null,'ways':count}, impossible null,0. At most 8 groups."),
+    "P16": ("Weighted CRC16 repair with protected bits",
+        "Input {hex:bytes_as_hex,init:0..65535,target:0..65535,protected:[bit_offsets],"
+        "penalties:[positive int per bit],limit:0..3}. CRC16-CCITT-FALSE with supplied init, "
+        "polynomial 0x1021, MSB first, mask to 16 bits, no final XOR. Flip at most limit "
+        "input bits (byte 0 MSB is bit 0), never protected bits, to obtain target. Minimize "
+        "(sum of penalties,number of flips,sorted bit-offset list) lexicographically. "
+        "Return compact JSON {'bits':offsets,'hex':uppercase_corrected_hex,'cost':penalty}, "
+        "or all three null if impossible."),
+    "P17": ("Dynamic tree paths and rerooted subtree sums",
+        "Input {parent:[-1,p1,...],weights:[0,w1,...],operations:[...]}. parent[i]<i; "
+        "weights[i] is signed cost of edge i--parent[i]. ['set',v,w] changes that edge "
+        "for v>0. ['query',root,u,v,k,x] returns [LCA(u,v) under temporary root, "
+        "signed sum of weights on path u..v,kth node on u..v (0-based, -1 if invalid),"
+        "sum of weights of edges entirely within the subtree of x under temporary root]. "
+        "The path and subtree use current weights. Return compact JSON query results."),
+    "P18": ("Palindrome partitions with required and forbidden cuts",
+        "Input {text:string,fees:[int per length],cut_fees:[int per interior position],"
+        "min_parts:int,max_parts:int,required:[positions],forbidden:[positions]}. "
+        "Partition entire Unicode text into nonempty palindromes. Interior cuts must include "
+        "all required positions and exclude forbidden positions. Position p lies between "
+        "text[p-1] and text[p]; cut_fees[p-1] is added for each cut, plus fees[len-1] "
+        "for each piece. Minimize total signed cost, then number of pieces. Count distinct "
+        "optimal cuts modulo 1000000007 and return lexicographically smallest cuts. Empty "
+        "text has one zero-piece partition. Return compact JSON {'cost':cost_or_null,"
+        "'pieces':count_or_null,'ways':count,'cuts':[positions]}; impossible null,null,0,[]."),
+    "P19": ("Shell expansion with conditional assignments",
+        "Input {line:string,vars:{ASCII_NAME:string}}. Spaces/tabs separate tokens outside "
+        "quotes. Single quotes are literal. Double quotes and plain text allow backslash "
+        "to escape the next character and parameter expansion. Adjacent quoted/plain parts "
+        "join one token; empty quotes and empty expansions still create tokens. Dollar "
+        "followed by {NAME} substitutes the current value or empty. Modifiers "
+        ":-word, :+word, :=word inside the braces respectively use word when empty/missing, "
+        "use word when nonempty (else empty), or assign and return word when empty/missing. "
+        "Words allow nested expansions and backslash escapes; other characters including "
+        "quotes/spaces are literal in words. Parse all branches for syntax but evaluate "
+        "only selected branches. NAME matches [A-Za-z_][A-Za-z_0-9]*, nesting at most "
+        "16 inside the outer expansion. Return compact JSON {'tokens':[...],'vars':final_map} "
+        "or literal ERROR for malformed syntax. Assignments persist left to right."),
+    "P20": ("Lazy rational expression language",
+        "Input {expression:string,vars:{ASCII_NAME:[numerator,nonzero_denominator]}}. "
+        "Parse nonnegative decimal integers, names, parentheses, unary +/-, postfix !, "
+        "right-associative ^, *, /, integer-only %, +, -, comparisons < <= > >= == !=, "
+        "&&, ||, and right-associative condition ? yes : no. Precedence high to low "
+        "is postfix !, ^, unary, */%, +-, comparison (at most one), &&, ||, ?: . "
+        "Function calls abs, floor, ceil take one argument; min,max,gcd,lcm take two. "
+        "Use exact rational arithmetic; gcd/lcm/% require integers, factorial requires "
+        "integer 0..12, exponent integer magnitude <=12. Comparisons and booleans return "
+        "0 or 1. &&, || and ?: short-circuit evaluation; all branches must parse, and "
+        "unknown variables/domain errors in unselected branches are ignored. Division "
+        "by zero gives DIV0; syntax, arity, unknown variables or invalid domain gives "
+        "ERROR. Return reduced integer or n/d with positive denominator."),
+}
+
+
+def _v4_random_input(task_id: str, rng: random.Random, slot: int) -> dict:
+    public = slot < 0
+    integer = rng.randint
+    def ints(n, lo, hi):
+        return [integer(lo, hi) for _ in range(n)]
+    def word(n, alphabet):
+        return "".join(rng.choice(alphabet) for _ in range(n))
+
+    if task_id == "P01":
+        n = integer(3, 7) if public else integer(20, 250)
+        ops = []
+        for i in range(10 if public else 180):
+            kind = rng.choice(("rotate", "reverse", "set", "swap", "query", "query", "query"))
+            if kind == "rotate":
+                ops.append([kind, integer(-3*n, 3*n)])
+            elif kind == "reverse":
+                ops.append([kind])
+            elif kind == "set":
+                ops.append([kind, integer(0, n-1), integer(-1000, 1000)])
+            elif kind == "swap":
+                ops.append([kind, integer(0, n-1), integer(0, n-1)])
+            else:
+                ops.append([kind, integer(0, n-1), integer(1, n)])
+        return {"numbers": ints(n, -1000, 1000), "operations": ops}
+    if task_id == "P02":
+        span = 15 if public else 10**rng.choice((2, 6, 15))
+        def pair():
+            return ints(2, -span, span)
+        initial = [pair() for _ in range(4 if public else 35)]
+        active = initial[:]
+        events = []
+        for _ in range(4 if public else 35):
+            if active and rng.random() < .48:
+                p = active.pop(rng.randrange(len(active)))
+                events.append(["remove", *p[::-1]])
+            else:
+                p = rng.choice(active)[:] if active and rng.random() < .3 else pair()
+                active.append(p)
+                events.append(["add", *p])
+        probes = []
+        for _ in range(len(events)+1):
+            probes.append([[*pair(), integer(1, 5), integer(-1, span*2+1)] for _ in range(2)])
+        return {"segments": initial, "events": events, "probes": probes}
+    if task_id == "P03":
+        n = integer(4, 10) if public else integer(50, 350)
+        alphabet = ["a", "A", "é", "e\u0301", "🙂", "", "ß", "SS"]
+        a = [rng.choice(alphabet) for _ in range(n)]
+        ops = []
+        for _ in range(12 if public else 95):
+            kind = rng.choice(("set", "reverse", "rotate", "top", "top"))
+            l, r = sorted(ints(2, 0, n))
+            if kind == "set":
+                ops.append([kind, integer(0, n-1), rng.choice(alphabet)])
+            elif kind == "reverse":
+                ops.append([kind, l, r])
+            elif kind == "rotate":
+                ops.append([kind, l, r, integer(-n, n)])
+            else:
+                ops.append([kind, l, r, integer(-1, 8), integer(1, 5),
+                            rng.choice(("first", "last"))])
+        return {"tokens": a, "operations": ops}
+    if task_id == "P04":
+        h, w = (3, 4) if public else (integer(5, 8), integer(5, 8))
+        cells = [(r, c) for r in range(h) for c in range(w)]
+        grid = [[rng.choice("....##abcABC!X~+EO234") for _ in range(w)] for _ in range(h)]
+        rng.shuffle(cells)
+        for p in range(2):
+            if rng.random() < .7:
+                for r, c in cells[2*p:2*p+2]:
+                    grid[r][c] = str(p)
+        start, target = cells[-2:]
+        grid[start[0]][start[1]] = rng.choice(".!a~+EO")
+        grid[target[0]][target[1]] = rng.choice("..~+abc")
+        return {"grid": ["".join(row) for row in grid], "start": start, "target": target,
+                "capacity": integer(1, 3), "required_mask": rng.choice((0, 0, 1, 3, 7)),
+                "end_switch": rng.choice((-1, 0, 1)), "min_charge": integer(0, 1)}
+    if task_id == "P05":
+        alphabet = rng.choice(("ab", "aab🙂", "abcé"))
+        n = integer(2, 6) if public else integer(8, 24)
+        a = word(n, alphabet)
+        b = list(a)
+        for _ in range(integer(2, n)):
+            if len(b) > 1 and rng.random() < .5:
+                i = rng.randrange(len(b)-1)
+                b[i], b[i+1] = b[i+1], b[i]
+            elif rng.random() < .5 and b:
+                b.pop(rng.randrange(len(b)))
+            else:
+                b.insert(rng.randrange(len(b)+1), rng.choice(alphabet))
+        return {"a": a, "b": "".join(b), "costs": ints(6, 1, 7), "max_swaps": integer(0, 3)}
+    if task_id == "P06":
+        n = integer(4, 10) if public else integer(16, 36)
+        s = word(n, "()[]{}???#")
+        return {"text": s, "budget": integer(0, n//2),
+                "locked": [i for i, c in enumerate(s) if c in "()[]{}" and rng.random() < .3]}
+    if task_id == "P07":
+        n = integer(3, 6) if public else integer(8, 14)
+        order = [f"v{i:02d}" for i in range(n)]
+        rng.shuffle(order)
+        edges = [[order[i], order[j]] for i in range(n) for j in range(i+1, n)
+                 if rng.random() < .17]
+        if edges and rng.random() < .5:
+            edges.append(rng.choice(edges)[:])
+        if slot % 7 == 0:
+            edges.append([order[-1], order[0]])
+            edges.append([order[0], order[-1]])
+        windows = {}
+        for i, name in enumerate(order):
+            if slot % 3 == 0:
+                windows[name] = sorted(ints(2, 0, n-1))
+            else:
+                windows[name] = [max(0, i-integer(0, 3)), min(n-1, i+integer(0, 3))]
+        return {"vertices": sorted(order), "edges": edges, "windows": windows}
+    if task_id == "P08":
+        x = word(integer(2, 5), "ab🙂")
+        y = word(integer(2, 5), "aab")
+        s = rng.choice((x * integer(2, 7), x + x[::-1], (x + y + y[::-1] + x[::-1]) * 2,
+                        word(integer(8, 35), "aabb🙂")))
+        return {"text": s[:12 if public else 42], "depth": integer(0, 3)}
+    if task_id == "P09":
+        profiles = []
+        for _ in range(2 if public else 4):
+            bases = [-integer(2, 10) for _ in range(integer(1, 3))]
+            allowed = [sorted(rng.sample(range(1-abs(b), abs(b)),
+                                          integer(1, min(5, 2*abs(b)-1)))) for b in bases]
+            profiles.append({"bases": bases, "allowed": allowed})
+        number, factor = 0, 1
+        profile = rng.choice(profiles)
+        max_digits = integer(3, 12)
+        for i in range(integer(1, min(max_digits, 3 if public else 10))):
+            phase = i % len(profile["bases"])
+            number += rng.choice(profile["allowed"][phase]) * factor
+            factor *= profile["bases"][phase]
+        if slot % 5 == 0:
+            number += 1
+        return {"number": number, "max_digits": max_digits, "profiles": profiles}
+    if task_id == "P10":
+        groups = [f"g{i}" for i in range(3 if public else 7)]
+        coins = [[integer(1, 14), integer(1, 8), integer(-8, 9), integer(-8, 9),
+                  rng.choice(groups)] for _ in range(5 if public else 18)]
+        return {"coins": coins, "amount": integer(0, 35 if public else 100),
+                "active": integer(0, len(groups))}
+    if task_id == "P11":
+        h, w = (2, 3) if public else (integer(2, 6), integer(2, 6))
+        matrix = [ints(w, -5, 5) for _ in range(h)]
+        actions, shapes = [], []
+        for _ in range(12 if public else 55):
+            kind = rng.choice(("cw", "ccw", "slide", "turn", "set", "add",
+                               "sum", "min", "begin", "commit", "rollback"))
+            if kind in ("cw", "ccw"):
+                actions.append([kind])
+                h, w = w, h
+            elif kind == "begin":
+                shapes.append((h, w))
+                actions.append([kind])
+            elif kind in ("commit", "rollback"):
+                if shapes:
+                    old = shapes.pop()
+                    if kind == "rollback":
+                        h, w = old
+                    actions.append([kind])
+            elif kind == "slide":
+                actions.append([kind, integer(0, h-1), integer(-2*w, 2*w)])
+            elif kind == "turn":
+                z = integer(1, min(h, w))
+                actions.append([kind, integer(0, h-z), integer(0, w-z), z])
+            elif kind == "set":
+                actions.append([kind, integer(0, h-1), integer(0, w-1), integer(-20, 20)])
+            else:
+                r0, r1 = sorted(ints(2, 0, h-1))
+                c0, c1 = sorted(ints(2, 0, w-1))
+                actions.append([kind, r0, c0, r1, c1] + ([integer(-8, 8)] if kind == "add" else []))
+        return {"matrix": matrix, "actions": actions}
+    if task_id == "P12":
+        n = integer(4, 9) if public else integer(35, 200)
+        ops = []
+        for _ in range(12 if public else 90):
+            kind = rng.choice(("set", "add", "query", "query"))
+            l, r = sorted(rng.sample(range(n+1), 2))
+            if kind == "set":
+                ops.append([kind, integer(0, n-1), integer(-40, 40)])
+            elif kind == "add":
+                ops.append([kind, l, r, integer(-20, 20)])
+            else:
+                ops.append([kind, l, r, integer(1, r-l)])
+        return {"numbers": ints(n, -30, 30), "operations": ops}
+    if task_id == "P13":
+        links = {"/a/x": "../b/y", "/b/y": "/c", "/c": "a/x",
+                 "/a/z": "../b/../end", "/end": "done",
+                 "/b/z": "./y/../z", "/self": "self"}
+        paths = ("/a/x", "/a/z/../x", "../b/y", "/self", "/a/z", "./z", "/b/z", "/a/x/..")
+        return {"links": links, "queries": [
+            {"cwd": rng.choice(("/", "/a", "/a/sub", "/b")), "path": rng.choice(paths),
+             "nofollow": bool(rng.getrandbits(1)), "limit": integer(0, 8)}
+            for _ in range(4 if public else 12)]}
+    if task_id == "P14":
+        start, n, width = integer(-15, 15), (4 if public else integer(5, 12)), integer(1, 4)
+        original = [bytes(ints(width, 0, 255)) for _ in range(n)]
+        def encode(data):
+            return {"payload": data.hex(), "crc": sum(data) % 256}
+        fragments = []
+        for i, data in enumerate(original):
+            if rng.random() < .52:
+                fragments.append({"seq": start+i, **encode(data)})
+            if rng.random() < .26:
+                fragments.append({"seq": start+i, "payload": "zz", "crc": 0})
+        rng.shuffle(fragments)
+        parity = []
+        for _ in range(5 if public else n+3):
+            ids = [rng.randrange(n) for _ in range(integer(1, 5))]
+            value = 0
+            for i in ids:
+                value ^= int.from_bytes(original[i], "big")
+            row = {"terms": [start+i for i in ids], **encode(value.to_bytes(width, "big"))}
+            if rng.random() < .12:
+                row["crc"] ^= 1
+            parity.append(row)
+        return {"start": start, "count": n, "width": width, "fragments": fragments, "parity": parity}
+    if task_id == "P15":
+        groups = [f"g{i}" for i in range(3 if public else 7)]
+        jobs = []
+        for _ in range(8 if public else 28):
+            start = integer(0, 60)
+            jobs.append({"start": start, "end": start+integer(1, 10),
+                         "value": integer(-10, 25), "group": rng.choice(groups)})
+        requires = {g: [p for p in groups[:i] if rng.random() < .15]
+                    for i, g in enumerate(groups)}
+        delays = [[a, b, integer(1, 5)] for a in groups for b in groups
+                  if a != b and rng.random() < .14]
+        incompatible = [[a, b] for i, a in enumerate(groups) for b in groups[i+1:]
+                        if rng.random() < .12]
+        cooldown = integer(0, 3)
+        if slot % 3:
+            chosen = rng.sample(groups, integer(1, min(4, len(groups))))
+            for i, g in enumerate(chosen):
+                requires[g] = [p for p in chosen[:i] if rng.random() < .5]
+            incompatible = [pair for pair in incompatible if not set(pair).issubset(chosen)]
+            for i, g in enumerate(chosen):
+                start = 100 + 20*i
+                jobs.append({"start": start, "end": start+1, "value": integer(-10, 25), "group": g})
+            required, exact = rng.sample(chosen, integer(0, len(chosen))), len(chosen)
+        else:
+            required, exact = rng.sample(groups, integer(0, 2)), integer(0, len(groups))
+        return {"jobs": jobs, "cooldown": cooldown, "delays": delays, "requires": requires,
+                "incompatible": incompatible, "required": required, "exact_count": exact}
+    if task_id == "P16":
+        n = integer(2, 5) if public else integer(9, 24)
+        raw = bytearray(ints(n, 0, 255))
+        init = integer(0, 65535)
+        protected = rng.sample(range(8*n), integer(0, n))
+        limit = integer(0, 3)
+        desired = raw[:]
+        available = [i for i in range(8*n) if i not in protected]
+        bits = rng.sample(available, integer(0, limit))
+        for bit in bits:
+            desired[bit//8] ^= 1 << (7-bit%8)
+        crc = init
+        for byte in desired:
+            crc ^= byte << 8
+            for _ in range(8):
+                crc = ((crc << 1) ^ (0x1021 if crc & 0x8000 else 0)) & 65535
+        if slot % 7 == 0:
+            crc = integer(0, 65535)
+        return {"hex": raw.hex(), "init": init, "target": crc, "protected": protected,
+                "penalties": ints(8*n, 1, 15), "limit": limit}
+    if task_id == "P17":
+        n = integer(5, 12) if public else integer(100, 700)
+        parent = [-1] + [rng.randrange(i) for i in range(1, n)]
+        operations = []
+        for _ in range(8 if public else 100):
+            if rng.random() < .3:
+                operations.append(["set", integer(1, n-1), integer(-50, 50)])
+            else:
+                operations.append(["query", *ints(3, 0, n-1), integer(-1, n), integer(0, n-1)])
+        return {"parent": parent, "weights": [0] + ints(n-1, -30, 30), "operations": operations}
+    if task_id == "P18":
+        n = integer(4, 10) if public else integer(15, 38)
+        s = word(n, "aab🙂")
+        if slot % 3:
+            sizes = []
+            while sum(sizes) < n:
+                sizes.append(integer(1, min(5, n-sum(sizes))))
+            pieces = []
+            for size in sizes:
+                half = word((size+1)//2, "ab🙂")
+                pieces.append(half + half[:size//2][::-1])
+            s = "".join(pieces)
+        n = len(s)
+        if slot % 3:
+            cuts, position = [], 0
+            for size in sizes[:-1]:
+                position += size
+                cuts.append(position)
+            required = rng.sample(cuts, integer(0, min(3, len(cuts))))
+            allowed = [i for i in range(1, n) if i not in cuts]
+            forbidden = rng.sample(allowed, integer(0, min(4, len(allowed))))
+            min_parts, max_parts = integer(0, len(sizes)), integer(len(sizes), n)
+        else:
+            required = rng.sample(range(1, n), integer(0, min(3, n-1)))
+            forbidden = rng.sample(range(1, n), integer(0, min(4, n-1)))
+            min_parts, max_parts = integer(0, min(n, 4)), integer(min(n, 4), n)
+        return {"text": s, "fees": ints(n, -8, 10), "cut_fees": ints(n-1, -5, 8),
+                "min_parts": min_parts, "max_parts": max_parts,
+                "required": required, "forbidden": forbidden}
+    if task_id == "P19":
+        d = chr(36) + "{"
+        atoms = ["plain", "'x y'", '"a b"', "a\\ b", d+"X:=value}", d+"X}",
+                 d+"Y:-"+d+"Z:=nested}}", d+"X:+"+d+"Q:=yes}}",
+                 d+"M:-"+d+"X:+ok}}", "''", d+"Y}", d+"Z:=\\}}"]
+        line = " ".join(rng.choice(atoms) for _ in range(5 if public else 14))
+        if slot % 8 == 3:
+            line += " " + d + "bad-name}"
+        return {"line": line, "vars": {"X": rng.choice(("", "hi🙂")), "Y": "", "Z": ""}}
+    if task_id == "P20":
+        x, y = integer(0, 9), integer(0, 9)
+        exprs = (f"x ? {x} + y : 1/0", f"0 && (1/0) || {x} > {y}",
+                 f"{x} <= {y} ? abs(-x) : floor(y/2)",
+                 f"x ? 0 ? 1/0 : {x}! : missing", f"gcd({x}, {y}) + lcm(x,y)",
+                 f"1 || missing", f"0 ? bad(1) : {x}", f"-{x}^2 + {y}!",
+                 f"x != y ? x % {y} : 1/0", f"({x} ? x/y : ceil(x)) + 1")
+        return {"expression": rng.choice(exprs),
+                "vars": {"x": [integer(-8, 8), integer(1, 4)], "y": [integer(-8, 8), 1]}}
+    raise KeyError(task_id)
+
+
+_SOLVERS.update({f"P{i:02d}": globals()[f"_v4_p{i:02d}"] for i in range(1, 21)})

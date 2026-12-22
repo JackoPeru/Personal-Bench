@@ -8,6 +8,7 @@ and shape constraints are checked independently. No external dependencies.
 from __future__ import annotations
 
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
 import random
@@ -567,6 +568,38 @@ def _compare(expected: Any, actual: Any) -> tuple[float, int]:
     return (1.0 if actual == expected else 0.0), 1
 
 
+def _decisions(value: Any, path: tuple = ()) -> dict[tuple, Any]:
+    if isinstance(value, dict):
+        result = {path + (("shape",),): ("object", tuple(sorted(value)))}
+        for key, child in value.items():
+            result.update(_decisions(child, path + (("key", key),)))
+        return result
+    if isinstance(value, list):
+        result = {path + (("shape",),): ("array", len(value))}
+        for i, child in enumerate(value):
+            result.update(_decisions(child, path + (("index", i),)))
+        return result
+    return {path: (type(value), value)}
+
+
+def _v4_credit(expected: dict[str, Any], actual: dict[str, Any]) -> float:
+    plans = actual.get("plans")
+    if set(actual) != {"plans", "winner"} or not isinstance(plans, dict) or set(plans) != {"A", "B"}:
+        return 0.0
+    ea, eb = (expected["plans"][p] for p in ("A", "B"))
+    aa, ab = (plans[p] for p in ("A", "B"))
+    a, na = _compare(ea, aa)
+    b, nb = _compare(eb, ab)
+    da, db, xa, xb = map(_decisions, (ea, eb, aa, ab))
+    missing = object()
+    differences = [k for k in da.keys() | db.keys() if da.get(k, missing) != db.get(k, missing)]
+    contrast = (sum(xa.get(k, missing) == da.get(k, missing) and
+                    xb.get(k, missing) == db.get(k, missing) for k in differences)
+                / len(differences) if differences else 1.0)
+    winner = float(type(actual.get("winner")) is str and actual["winner"] == expected["winner"])
+    return round(0.4 * (a / na + b / nb) / 2 + 0.4 * contrast + 0.2 * winner, 8)
+
+
 def grade(case: dict[str, Any], response: str) -> dict[str, Any]:
     """Score JSON syntax and every structural/value constraint independently."""
     expected = case.get("_oracle")
@@ -596,6 +629,9 @@ def grade(case: dict[str, Any], response: str) -> dict[str, Any]:
             "status": "invalid",
             "details": "JSON root must be an object",
         }
+    if set(expected) == {"plans", "winner"}:
+        return {"score": _v4_credit(expected, actual), "status": "graded",
+                "details": "Typed plan results, differences and winner evaluated"}
     earned, possible = _compare(expected, actual)
     return {
         "score": round(earned / possible, 8),
@@ -1016,6 +1052,180 @@ def _solve_v3_i05(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_V4_SOLVERS = (_solve_v3_i01, _solve_v3_i02, _solve_v3_i03, _solve_v3_i04, _solve_v3_i05)
+
+
+def _v4_plan(data: dict[str, Any], plan: list[list[dict[str, Any]]]) -> dict[str, Any]:
+    state = deepcopy(data)
+    rows = {r["rid"]: r for group in state.values() if isinstance(group, list)
+            for r in group if isinstance(r, dict) and "rid" in r}
+
+    def read(ref: list[str]) -> Any:
+        return rows[ref[0]][ref[1]]
+
+    def matches(test: dict[str, Any]) -> bool:
+        a, b = read(test["left"]), read(test["right"])
+        return {"eq": a == b, "ne": a != b, "lt": a < b, "ge": a >= b}[test["op"]]
+
+    for alternatives in plan:
+        for edit in sorted(alternatives, key=lambda x: -x["revision"]):
+            if edit["state"] != "posted" or not all(matches(g) for g in edit["guards"]):
+                continue
+            row, field = edit["target"]
+            value = read(edit["source"]) if "source" in edit else edit["value"]
+            if edit["op"] == "add":
+                value += rows[row][field]
+            elif edit["op"] == "subtract":
+                value = rows[row][field] - value
+            rows[row][field] = value
+            break
+    return state
+
+
+def _v4_result(index: int, data: dict[str, Any]) -> dict[str, Any]:
+    routing = data["counterfactual"]
+    outcomes = {p: _V4_SOLVERS[index]( _v4_plan(data, routing["plans"][p]))
+                for p in ("A", "B")}
+
+    def rank(result: dict[str, Any]) -> tuple:
+        if index == 0:
+            return result["unfilled_total"], len(result["backorders"])
+        if index == 1:
+            return abs(result["net_total_cents"] - routing["settlement_target_eur_cents"]), result["ignored_count"]
+        if index == 2:
+            return -len(result["contacts"]), len(result["duplicates"])
+        if index == 3:
+            peak = max((d["peak_parallel"] for d in result["days"]), default=0)
+            coverage = sum(d["coverage_minutes"] for d in result["days"])
+            return max(0, peak - routing["parallel_limit"]), -coverage
+        return -result["grade_counts"]["pass"], result["grade_counts"]["fail"], -result["score_total"]
+
+    return {"plans": outcomes, "winner": min(outcomes, key=lambda p: (rank(outcomes[p]), p))}
+
+
+def _upgrade_v4(index: int, case: dict[str, Any], rng: random.Random) -> dict[str, Any]:
+    data = _input_of(case)
+    if index == 0:
+        candidates = [r for r in data["reservations"] if r["state"] == "posted"]
+        field = "qty"
+    elif index == 1:
+        candidates = [r for r in data["lines"] if r["state"] == "posted"]
+        field = "unit_cents"
+    elif index == 2:
+        baseline = _solve_v3_i03(data)
+        eligible = {r["id"] for r in baseline["contacts"] + baseline["duplicates"]}
+        candidates = [r for r in data["contacts"] if r["id"] in eligible and r["revision"] == 2]
+        field = "verified"
+    elif index == 3:
+        active = {r["id"] for r in _solve_v3_i04(data)["events"]}
+        candidates = [r for r in data["events"] if r["id"] in active]
+        # Force overlapping local work periods so capacity decisions affect coverage.
+        anchor = datetime(2026, 11, 28, 22, 30)
+        for i, row in enumerate(sorted(candidates, key=lambda r: r["id"])[:4]):
+            row["utc"] = (anchor + timedelta(minutes=15 * i)).strftime("%Y-%m-%dT%H:%MZ")
+            row["offset_minutes"] = 60
+        field = "offset_minutes"
+    else:
+        live = {r["key"] for r in _solve_v3_i05(data)["records"]}
+        latest = {}
+        for row in data["changes"]:
+            key = row["key"].replace(" ", "").upper()
+            if key in live and (key not in latest or row["revision"] > latest[key]["revision"]):
+                latest[key] = row
+        candidates = list(latest.values())
+        field = "value"
+    count = min(4, len(candidates))
+    if count < 3:
+        raise ValueError(f"I{index + 1:02d}: insufficient replay targets")
+    selected = rng.sample(sorted(candidates, key=lambda r: json.dumps(r, sort_keys=True)), count)
+    for i, row in enumerate(selected):
+        row["rid"] = f"R{i + 1}"
+        row["opening"] = row[field]
+    refs = [[row["rid"], field] for row in selected]
+    boolean = field == "verified"
+    for attempt in range(100):
+        plans = {}
+        for plan in ("A", "B"):
+            order = rng.sample(refs, len(refs))
+            steps = []
+            for pos, target in enumerate(order + order[:2]):
+                previous = (order + order[:2])[pos - 1]
+                other = rng.choice([ref for ref in refs if ref != previous])
+                op = rng.choice(("eq", "ne") if boolean else ("lt", "ge", "eq", "ne"))
+                guards = [{"left": previous, "op": op, "right": other}]
+                if pos:
+                    guards.insert(0, {"left": previous, "op": "ne",
+                                      "right": [previous[0], "opening"]})
+                    if rng.randrange(3):
+                        guards.pop()
+                if boolean:
+                    first = {"op": "set", "value": False if pos == 0 else rng.choice((True, False))}
+                    second = {"op": "copy", "source": rng.choice(refs)}
+                else:
+                    opening = next(r["opening"] for r in selected if r["rid"] == target[0])
+                    magnitude = (rng.randint(1, min(5, opening // 3)) if index == 0 else
+                                 rng.randint(15, min(80, opening // 3)) if index == 1 else
+                                 rng.choice((15, 30, 45, 60)) if index == 3 else rng.randint(6, 22))
+                    delta = rng.choice((-magnitude, magnitude))
+                    first = {"op": "add", "value": delta}
+                    second = ({"op": "add", "value": -delta} if rng.randrange(2) else
+                              {"op": "subtract", "value": delta})
+                    if pos >= len(order):
+                        second = {"op": "copy", "source": previous}
+                high_revision = rng.choice((2, 3))
+                steps.append([
+                    {"target": target, "revision": 1, "state": "posted", "guards": [], **first},
+                    {"target": target, "revision": high_revision, "state": "posted",
+                     "guards": guards, **second},
+                    {"target": target, "revision": 99, "state": "draft", "guards": [], **first},
+                ])
+            plans[plan] = steps
+        routing = {"plans": plans}
+        if index == 3:
+            routing["parallel_limit"] = rng.randint(2, 4)
+        data["counterfactual"] = routing
+        if index == 1:
+            totals = [_solve_v3_i02(_v4_plan(data, plans[p]))["net_total_cents"] for p in ("A", "B")]
+            routing["settlement_target_eur_cents"] = sum(totals) // 2 + rng.choice((-10, 10))
+        result = _v4_result(index, data)
+        if result["plans"]["A"] != result["plans"]["B"]:
+            break
+    else:
+        raise ValueError(f"I{index + 1:02d}: could not generate distinct outcomes")
+
+    rules = (
+        "Tra piani validi minimizza unfilled_total, poi il numero di backorders.",
+        "Minimizza la distanza assoluta tra net_total_cents e settlement_target_eur_cents, poi ignored_count.",
+        "Massimizza il numero di contacts, poi minimizza il numero di duplicates.",
+        "Minimizza max(0, picco massimo dei days - parallel_limit), poi massimizza la somma di coverage_minutes.",
+        "Massimizza grade_counts.pass, poi minimizza grade_counts.fail, poi massimizza score_total.",
+    )
+    prompt = case["prompt"].replace(_input_block(_input_of(case)), _input_block(data))
+    prompt = prompt.replace(_FORMAT, (
+        "V4 REPLAY. Le regole precedenti calcolano il risultato di ciascun piano. "
+        "Per A e B parti ogni volta da una copia indipendente dell'input. "
+        "Ogni riferimento [rid,campo] identifica un campo di una riga di input. "
+        "Esegui gli step nell'ordine dell'array del piano. In ogni step considera "
+        "solo edit state=posted con TUTTI i guards veri sullo stato CORRENTE; "
+        "guards vuoto è vero. Ogni guard confronta left e right sullo stato "
+        "corrente con op eq (uguale), ne (diverso), lt (minore), ge (maggiore "
+        "o uguale). Scegli SOLO l'edit valido con revision maggiore. "
+        "Il valore è source dereferenziato sullo stato corrente se presente, "
+        "altrimenti value. op=set o copy assegna quel valore, add lo somma "
+        "al target, subtract lo sottrae dal target. Se nessun edit vale, "
+        "lo step non cambia nulla. Il campo opening è il valore storico "
+        "iniziale e resta invariato. Poi calcola il risultato originale per "
+        "ciascuna copia separatamente. " + rules[index] + " In parità scegli A. "
+        'Restituisci entrambi i risultati completi nello schema '
+        '{"plans":{"A":risultato,"B":risultato},"winner":"A oppure B"}. '
+        "Lo schema precedente si applica a ciascun risultato.\n\n" + _FORMAT
+    ))
+    return {**case, "version": "4.0", "prompt": prompt, "max_tokens": 4096,
+            "timeout": 180, "metadata": {**case["metadata"], "scenario_version": "4.0",
+                                        "skill": "counterfactual_replay_" + case["metadata"]["skill"]},
+            "_oracle": result}
+
+
 def generate(seed: int) -> list[dict[str, Any]]:
     """Five hierarchy-heavy, deterministic instruction scenarios with private oracles."""
     if type(seed) is not int:
@@ -1388,4 +1598,4 @@ def generate(seed: int) -> list[dict[str, Any]]:
         _solve_v3_i05(source), "revision_scale_terminal_lock_override_dependency_cascade",
     ))
 
-    return result
+    return [_upgrade_v4(index, case, rng) for index, case in enumerate(result)]

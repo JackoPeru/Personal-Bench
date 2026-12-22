@@ -50,7 +50,7 @@ def _run(hashseed: int) -> dict:
     return json.loads(completed.stdout)
 
 
-def test_v3_public_private_reference_and_catalog_are_process_stable():
+def test_v4_public_private_reference_and_catalog_are_process_stable():
     first = _run(0)
     second = _run(1)
     assert first == second

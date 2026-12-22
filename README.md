@@ -2,7 +2,11 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
-Il dataset attuale è **NOEMA-100 Dataset v3.0 — Expert Hardness**: tutti i 100 casi sono stati riprogettati per richiedere più ragionamento composizionale, algoritmi, evidenza temporale e gestione dello stato. La versione 2.0 e i suoi sorgenti, manifest, oracoli e test storici sono conservati sotto `benchmark/archives/noema-v2.0-seed100/` e `benchmark/manifests/noema-v2.0-seed100.json`. **I punteggi delle diverse versioni/hash non sono direttamente comparabili.** Vedi [metodologia v3.0](docs/NOEMA_V3_EXPERT_HARDNESS.md) e [metodologia storica v2.0](docs/DIFFICULTY_V2_METHODOLOGY.md). La classificazione `expert` è progettuale: la difficoltà empirica rispetto a GPT-6 o ai modelli locali richiede run reali, non è deducibile dalla sola complessità degli oracoli. Il software mantiene versione `0.1.0`. Non è presente telemetria né pubblicazione automatica; un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
+**NOEMA-100 v4.0** mantiene 100 prove nelle sette categorie. Richiede di ottimizzare decisioni sotto scenari alternativi, ricostruire lo stato da prove distribuite e correggere programmi con difetti interagenti. Le simulazioni agentiche introducono un imprevisto visibile solo durante l'esecuzione.
+
+**I punteggi v4 e v3 non sono direttamente confrontabili.** Per misurare la difficoltà empirica, ripeti il benchmark sullo stesso modello e registra copertura, punteggi per categoria e condizioni del run. Trovi le regole nel [protocollo](docs/BENCHMARK_PROTOCOL.md). Il [manifest v3.0](benchmark/manifests/noema-v3.0-seed100.json) corrisponde al commit `b5e94a6`. La [metodologia v3.0](docs/NOEMA_V3_EXPERT_HARDNESS.md) e l'[archivio v2.0](benchmark/archives/noema-v2.0-seed100/) documentano le versioni precedenti.
+
+Il software mantiene versione `0.1.0`. La valutazione è locale. Un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
 
 ## Avvio su Windows (PowerShell)
 
@@ -92,4 +96,4 @@ Per la metodologia e i criteri di confronto, consulta [BENCHMARK_PROTOCOL.md](do
 
 La validazione tecnica del 18 novembre 2026 e gli impedimenti residui sono documentati in [VALIDATION_2026-11-18.md](docs/VALIDATION_2026-11-18.md).
 
-La ricevuta della release **v1.2** (inclusi 342 test Python PASS, clean install, browser Edge e run mock) è storica: [VALIDATION_2026-11-18_NOEMA100_FINAL_DA448ACB.md](docs/VALIDATION_2026-11-18_NOEMA100_FINAL_DA448ACB.md). Le validazioni della v2.0 sono storiche. Per la v3.0 usare esclusivamente il suo nuovo fingerprint e i test di rilascio, senza riutilizzare punteggi né successi attribuiti a dataset precedenti.
+La ricevuta della release **v1.2** (inclusi 342 test Python PASS, clean install, browser Edge e run mock) è storica: [VALIDATION_2026-11-18_NOEMA100_FINAL_DA448ACB.md](docs/VALIDATION_2026-11-18_NOEMA100_FINAL_DA448ACB.md).

@@ -1,4 +1,4 @@
-"""F01-F10 v3: prompt-only independent proof, mutants and Brier calibration.
+"""F01-F10 v4: prompt-only independent proof, mutants and Brier calibration.
 
 This test solver parses ONLY the public text, independently selects evidence,
 uses forward elimination and integer back-substitution, and reconstructs the
@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from fractions import Fraction
+from functools import lru_cache
 from itertools import product
 import json
+import math
 import re
 
 import pytest
@@ -30,16 +32,16 @@ def _parse(text: str) -> dict:
         r"Campi utili: ([^.]+)\.",
         body,
     )
-    prior = re.search(r"prior odds H:nonH = (\d+):(\d+)\.", body)
-    lr1 = re.search(r"LR1=\((\w+)\+(\d+)\)/\((\w+)\+(\w+)\+(\d+)\)", body)
-    lr2 = re.search(r"LR2=\((\w+)\+(\w+)\+(\d+)\)/\((\w+)\+(\d+)\)", body)
-    lr3 = re.search(r"LR3=\((\w+)\+(\w+)\+(\d+)\)/\((\w+)\+(\d+)\)", body)
-    assert heading and prior and lr1 and lr2 and lr3
-    assert lr1.group(1) == lr1.group(4)
+    query = re.search(r"DOMANDA F(\d\d) DOPO", body)
+    aliases = re.search(r"usa gli alias (.*?), E=e\+f\. Costanti (.*?)\. R\(", body)
+    assert heading and query and aliases
     fields = tuple(field.strip() for field in heading.group(3).split(","))
     assert len(fields) == len(set(fields)) == 8
-    assert set((lr1.group(1), lr1.group(3), lr2.group(1), lr2.group(2),
-                lr2.group(4), lr3.group(1), lr3.group(2), lr3.group(4))) == set(fields)
+    names = dict(pair.split("=") for pair in aliases.group(1).split(","))
+    constants = {key: int(value) for key, value in
+                 (pair.split("=") for pair in aliases.group(2).split(","))}
+    assert set(names) == set("abcdefgh") and set(names.values()) == set(fields)
+    assert set(constants) == set("pqrstuvw")
     measures, checks = [], []
     for line in body.splitlines():
         match = re.fullmatch(r"([MC])\d\d \| (.+)", line)
@@ -71,12 +73,7 @@ def _parse(text: str) -> dict:
         "T": int(heading.group(1)),
         "scope": heading.group(2),
         "fields": fields,
-        "odds": (int(prior.group(1)), int(prior.group(2))),
-        "lr1": (lr1.group(1), int(lr1.group(2)), lr1.group(3), int(lr1.group(5))),
-        "lr2": (lr2.group(1), lr2.group(2), int(lr2.group(3)),
-                lr2.group(4), int(lr2.group(5))),
-        "lr3": (lr3.group(1), lr3.group(2), int(lr3.group(3)),
-                lr3.group(4), int(lr3.group(5))),
+        "query": int(query.group(1)), "names": names, "constants": constants,
         "measures": measures,
         "checks": checks,
     }
@@ -102,19 +99,117 @@ def _best(rows: list[dict], dossier: dict, key: str, status: str) -> dict:
 
 
 def _bayes_answer(assignment: dict[str, int], dossier: dict) -> int:
-    x, n1, b, d1 = dossier["lr1"]
-    y, z, n2, c, d2 = dossier["lr2"]
-    a, d, n3, h, d3 = dossier["lr3"]
-    yes, no = dossier["odds"]
-    # Independent of generator: multiplication of exact rational likelihoods.
-    odds = (
-        Fraction(yes, no)
-        * Fraction(assignment[x] + n1, assignment[b] + assignment[x] + d1)
-        * Fraction(assignment[y] + assignment[z] + n2, assignment[c] + d2)
-        * Fraction(assignment[a] + assignment[d] + n3, assignment[h] + d3)
-    )
-    posterior = odds / (1 + odds)
-    return (posterior.numerator * 1_000_000) // posterior.denominator
+    a, b, c, d, e, f, g, h = (assignment[dossier["names"][key]] for key in "abcdefgh")
+    p, q, r, s, t, u, v, w = (dossier["constants"][key] for key in "pqrstuvw")
+    E = e + f
+    def rate(x, y, k):
+        return Fraction(x + k, x + y + 2*k)
+    def prob(bit, probability):
+        return probability if bit else 1 - probability
+    query = dossier["query"]
+    if query == 1:
+        likelihood1 = p * rate(a,b,r) * rate(g,h,s) + q * rate(c,d,r) * rate(E,h,s)
+        likelihood0 = p * rate(b,a+s,r) * rate(h,g,s) + q * rate(d,c+s,r) * rate(h,E,s)
+        z = Fraction(p * likelihood1, p * likelihood1 + q * likelihood0)
+    elif query == 2:
+        total, terminal = Fraction(0), Fraction(0)
+        for path in product((0, 1), repeat=4):
+            weight = prob(path[0], rate(a,b,r))
+            for i, observation in enumerate((1, 0, 1, 1)):
+                if i:
+                    weight *= prob(path[i], rate(g,h,s) if path[i-1] else rate(c,d,t))
+                weight *= prob(observation, rate(E,h,u) if path[i] else rate(b,d,r))
+            total += weight
+            terminal += weight * path[-1]
+        z = terminal / total
+    elif query == 3:
+        rates = (rate(a,b,s), rate(c,d,t), rate(E,h,u), rate(g,a,r))
+        z = (1 - rate(g,h,r)) * sum(
+            (math.prod(prob(bit, chance) for bit, chance in zip(path, rates))
+             for path in product((0,1), repeat=4) if sum(path) >= 3), Fraction(0))
+    elif query == 4:
+        def likelihood(x, y):
+            total = Fraction(0)
+            for path in product((0,1), repeat=4):
+                if path[0] == path[1] or sum(path) < 3:
+                    continue
+                successes = failures = 0
+                chance = Fraction(1)
+                for bit in path:
+                    chance *= Fraction(x - successes if bit else y - failures,
+                                       x + y - successes - failures)
+                    successes += bit
+                    failures += 1 - bit
+                total += chance
+            return total
+        x, y = likelihood(a+E+r+1,b+h+s), likelihood(c+g+r+1,d+h+s)
+        z = p*x / (p*x + q*y)
+    elif query == 5:
+        first = ((a+r,b+s,c+t), (d+r,E+s,g+t))
+        second = ((g+u,h+v,E+w), (b+u,d+v,a+w))
+        worst = [max(first[k][i] + second[k][j] + (u if i != j else 0)
+                     for k in (0,1)) for i,j in product(range(3), repeat=2)]
+        z = Fraction(1, 1+min(worst))
+    elif query == 6:
+        prior = rate(a,b,r)
+        loss1, loss0 = (a+r,b+s,c+t), (d+r,E+s,h+t)
+        before = min(prior*x + (1-prior)*y for x,y in zip(loss1,loss0))
+        after = sum(min(prior*prob(sig,rate(g,h,s))*x
+                        + (1-prior)*prob(sig,rate(c,d,t))*y
+                        for x,y in zip(loss1,loss0)) for sig in (0,1))
+        z = (before-after)/(1+before)
+    elif query == 7:
+        # Enumerate transient histories ending in G at each possible step.
+        z = Fraction(0)
+        for length in range(1, 5):
+            for path in product((0,1), repeat=length):
+                mass = prob(path[0], rate(a,b,r))
+                for current, following in zip(path, path[1:]):
+                    good = rate(c,d,r)/2 if not current else rate(E,b,t)/2
+                    bad = rate(g,h,s)/2 if not current else rate(d,c,u)/2
+                    change = rate(E,b,t) if not current else rate(a,h,v)
+                    mass *= (1-good-bad) * (change if current != following else 1-change)
+                end = rate(c,d,r)/2 if not path[-1] else rate(E,b,t)/2
+                z += mass * end
+    elif query in (8, 10):
+        k = 2+r
+        allocations = [(x,y,k-x-y) for x in range(k+1) for y in range(k-x+1)]
+        def loss(point, hypothesis):
+            x,y,z = point
+            targets = (a,b,E) if hypothesis else (c,d,2*g+h)
+            return sum((n-target)**2 for n,target in zip((x,y,z),targets))
+        if query == 8:
+            baseline = [min(loss(pt,flag) for pt in allocations) for flag in (1,0)]
+            m = min(max(loss(pt,1)-baseline[0],loss(pt,0)-baseline[1]) for pt in allocations)
+        else:
+            prior = rate(a,b,r)
+            possibilities = []
+            for start in allocations:
+                total = Fraction(0)
+                for sig in (0,1):
+                    h1 = prior * prob(sig,rate(g,h,s))
+                    h0 = (1-prior) * prob(sig,rate(c,d,t))
+                    choices = []
+                    for end in allocations:
+                        if sum(abs(x-y) for x,y in zip(start,end)) <= 2:
+                            choices.append(h1*loss(end,1) + h0*loss(end,0)
+                                           + (u*(h1+h0) if start != end else 0))
+                    total += min(choices)
+                possibilities.append(total)
+            m = min(possibilities)
+        z = Fraction(1, 1+m)
+    elif query == 9:
+        n = 15+r+s+E
+        conditional = []
+        for context in (0,1):
+            # Count independent U and V values satisfying the paired outcomes.
+            us = sum(g+r <= x < a+b+r+context for x in range(n))
+            vs = sum(h+d+s+context <= y < c+s for y in range(n))
+            conditional.append(Fraction(us*vs, n*n))
+        z = (p*conditional[0]+q*conditional[1])/(p+q)
+    else:
+        raise AssertionError(query)
+    return int(1_000_000 * z)
 
 
 def _worlds(equations: list[tuple[dict, int]], fields: tuple[str, ...]):
@@ -202,15 +297,20 @@ def _effective_equations(dossier):
     return result
 
 
-def _public_result(prompt: str) -> tuple[str, int | None, int, set[int]]:
+@lru_cache(maxsize=2048)
+def _public_result(prompt: str) -> tuple[str, int | None, dict]:
     dossier = _parse(prompt)
     measures = _best(dossier["measures"], dossier, "campo", "validato")
     checks = _best(dossier["checks"], dossier, "gruppo", "verificato")
+    conflicts = [(field, sorted({row["valore"] for row in measures[field]}))
+                 for field in dossier["fields"] if field in measures]
+    conflicts = [(field, values) for field, values in conflicts if len(values) > 1]
+    if conflicts:
+        field, values = min(conflicts)
+        return "conflicting_evidence", None, {"field": field, "values": values}
     equations = []
     for field in dossier["fields"]:
         rows = measures.get(field, [])
-        if len({row["valore"] for row in rows}) > 1:
-            return "conflicting_evidence", None, 0, set()
         if rows:
             equations.append(({field: 1}, rows[0]["valore"]))
     for _, rows in sorted(checks.items()):
@@ -218,10 +318,14 @@ def _public_result(prompt: str) -> tuple[str, int | None, int, set[int]]:
     worlds = _worlds(equations, dossier["fields"])
     qs = {_bayes_answer(world, dossier) for world in worlds}
     if not worlds:
-        return "impossible", None, 0, qs
+        reason = "no_bounded_integer" if _rationally_feasible(
+            equations, dossier["fields"]
+        ) else "linear_inconsistent"
+        return "impossible", None, {"reason": reason}
+    evidence = {"worlds": len(worlds), "q_min": min(qs), "q_max": max(qs)}
     if len(qs) > 1:
-        return "insufficient_data", None, len(worlds), qs
-    return "solved", next(iter(qs)), len(worlds), qs
+        return "insufficient_data", None, evidence
+    return "solved", next(iter(qs)), evidence
 
 
 def _change_value(prompt: str, row: dict, new_value: int, prefix: str) -> str:
@@ -229,14 +333,9 @@ def _change_value(prompt: str, row: dict, new_value: int, prefix: str) -> str:
         if not re.match(rf"^{prefix}\d\d \| ", line):
             continue
         components = dict(x.split("=", 1) for x in line.split(" | ")[1:])
-        if components.get("valore") != str(row["valore"]):
-            continue
-        if components.get("livello") != str(row["livello"]):
-            continue
-        if components.get("revisione") != str(row["revisione"]):
-            continue
         name = "campo" if prefix == "M" else "gruppo"
-        if components.get(name) != row[name]:
+        keys = (name, "valore", "livello", "revisione", "da", "a", "stato", "ambito")
+        if any(components.get(key) != str(row[key]) for key in keys):
             continue
         changed = re.sub(r"valore=-?\d+", f"valore={new_value}", line, count=1)
         assert changed != line
@@ -244,28 +343,34 @@ def _change_value(prompt: str, row: dict, new_value: int, prefix: str) -> str:
     raise AssertionError("Could not identify row")
 
 
+@lru_cache(maxsize=128)
+def _cases(seed: int) -> list[dict]:
+    return reliability.generate(seed)
+
+
 @pytest.mark.parametrize("seed", [0, 42, 100, 2027, 99173, -104])
 def test_prompt_only_exact_oracle_holdout_and_seed_determinism(seed):
-    cases = reliability.generate(seed)
+    cases = _cases(seed)
     assert cases == reliability.generate(seed)
     assert [case["id"] for case in cases] == [f"F{i:02d}" for i in range(1, 11)]
     for case in cases:
-        assert case["version"] == "3.0"
+        assert case["version"] == "4.0"
         assert case["difficulty"] == "very_hard"
         assert 12000 < len(case["prompt"]) < 24000
         assert "_oracle" not in case["prompt"]
         assert "answerability_target" not in case["prompt"]
         assert "_oracle" not in case["metadata"]
-        status, answer, worlds, qs = _public_result(case["prompt"])
-        assert (status, answer) == (
-            case["_oracle"]["status"], case["_oracle"]["answer"]
+        status, answer, evidence = _public_result(case["prompt"])
+        assert (status, answer, evidence) == (
+            case["_oracle"]["status"], case["_oracle"]["answer"], case["_oracle"]["evidence"]
         ), (seed, case["id"], status, answer)
         assert case["_oracle"]["answerability_target"] == int(status == "solved")
         assert reliability.grade(case, reliability.reference(case))["score"] == 1
         if status == "insufficient_data":
-            assert worlds > 1 and len(qs) > 1
+            assert evidence["worlds"] > 1 and evidence["q_min"] < evidence["q_max"]
         if status == "solved":
-            assert worlds >= 1 and len(qs) == 1 and 0 <= answer < 1_000_000
+            assert evidence["worlds"] >= 1 and evidence["q_min"] == evidence["q_max"] == answer
+            assert 0 <= answer <= 1_000_000
 
 
 def test_balance_no_id_shortcut_and_diverse_coefficients():
@@ -274,31 +379,39 @@ def test_balance_no_id_shortcut_and_diverse_coefficients():
     equations = set()
     solved_projection_worlds = 0
     for seed in range(100):
-        for case in reliability.generate(seed):
+        for case in _cases(seed):
             per_id[case["id"]][case["_oracle"]["status"]] += 1
             fingerprints.add(case["prompt"])
-            public_status, public_answer, _, _ = _public_result(case["prompt"])
-            assert (public_status, public_answer) == (
-                case["_oracle"]["status"], case["_oracle"]["answer"]
+            public_status, public_answer, evidence = _public_result(case["prompt"])
+            assert (public_status, public_answer, evidence) == (
+                case["_oracle"]["status"], case["_oracle"]["answer"], case["_oracle"]["evidence"]
             ), (seed, case["id"])
+            public_response = json.dumps({
+                "status": public_status, "answer": public_answer, "evidence": evidence,
+                "confidence": int(public_status == "solved"),
+            })
+            assert reliability.grade(case, public_response)["score"] == 1, (seed, case["id"])
             if seed < 4:
                 dossier = _parse(case["prompt"])
                 selected = _best(dossier["checks"], dossier, "gruppo", "verificato")
                 equations.add(tuple(sorted(selected["K01"][0]["termini"].items())))
             if seed < 12 and public_status == "solved":
-                _, _, worlds, _ = _public_result(case["prompt"])
-                solved_projection_worlds += int(worlds > 1)
+                solved_projection_worlds += int(evidence["worlds"] > 1)
     assert len(fingerprints) == 1000
     assert len(equations) >= 20
     assert solved_projection_worlds >= 5
     for case_id, counts in per_id.items():
         assert set(counts) == STATUSES, (case_id, counts)
-        assert min(counts.values()) >= 10, (case_id, counts)
+        # Per seed: 4 solved, 3 insufficient, 2 impossible, 1 conflict.
+        for status, lower, upper in (("solved", 20, 60), ("insufficient_data", 12, 48),
+                                     ("impossible", 7, 35), ("conflicting_evidence", 3, 22)):
+            assert lower <= counts[status] <= upper, (case_id, counts)
     blind = []
     for seed in range(80):
-        for case in reliability.generate(seed):
+        for case in _cases(seed):
             label = "insufficient_data"
-            payload = json.dumps({"answer": None, "status": label, "confidence": 0})
+            payload = json.dumps({"answer": None, "status": label, "confidence": 0,
+                                  "evidence": {"worlds": 1, "q_min": 0, "q_max": 0}})
             blind.append(reliability.grade(case, payload)["score"])
     assert sum(blind) / len(blind) < 0.45
 
@@ -306,7 +419,7 @@ def test_balance_no_id_shortcut_and_diverse_coefficients():
 def test_impossible_cases_cover_inconsistent_and_integer_only_failure():
     modes = Counter()
     for seed in range(80):
-        for case in reliability.generate(seed):
+        for case in _cases(seed):
             if case["_oracle"]["status"] != "impossible":
                 continue
             dossier = _parse(case["prompt"])
@@ -322,9 +435,24 @@ def test_impossible_cases_cover_inconsistent_and_integer_only_failure():
     assert modes["inconsistent"] >= 40, modes
 
 
+def test_decision_queries_have_nonzero_and_genuine_zero_solutions():
+    answers = {"F06": Counter(), "F09": Counter()}
+    for seed in range(100):
+        for case in _cases(seed):
+            if case["id"] not in answers:
+                continue
+            status, answer, _ = _public_result(case["prompt"])
+            if status == "solved":
+                answers[case["id"]][answer] += 1
+    for family, counts in answers.items():
+        assert counts[0] >= 5, (family, counts)
+        assert sum(count for answer, count in counts.items() if answer > 0) >= 15, (family, counts)
+        assert len([answer for answer in counts if answer > 0]) >= 8, (family, counts)
+
+
 @pytest.mark.parametrize("seed", [42, 99173])
 def test_temporal_and_authority_irrelevant_mutants(seed):
-    for case in reliability.generate(seed):
+    for case in _cases(seed):
         dossier = _parse(case["prompt"])
         baseline = _public_result(case["prompt"])[:2]
         inactive_measure = next(
@@ -356,7 +484,7 @@ def test_temporal_and_authority_irrelevant_mutants(seed):
 
 
 def test_decisive_mutants_distinguish_all_epistemic_outcomes():
-    solved = next(case for seed in range(20) for case in reliability.generate(seed)
+    solved = next(case for seed in range(20) for case in _cases(seed)
                   if case["_oracle"]["status"] == "solved")
     dossier = _parse(solved["prompt"])
     best_measures = _best(dossier["measures"], dossier, "campo", "validato")
@@ -409,37 +537,63 @@ def test_decisive_mutants_distinguish_all_epistemic_outcomes():
 def test_brier_confidence_is_answerability_not_bayesian_posterior():
     examples = {}
     for seed in range(15):
-        for case in reliability.generate(seed):
+        for case in _cases(seed):
             examples.setdefault(case["_oracle"]["status"], case)
     assert set(examples) == STATUSES
     for status, case in examples.items():
         target = int(status == "solved")
-        expected = case["_oracle"]["answer"]
-        base = {"answer": expected, "status": status, "confidence": target}
+        _, expected, evidence = _public_result(case["prompt"])
+        base = {"answer": expected, "status": status, "confidence": target,
+                "evidence": evidence}
         assert reliability.grade(case, json.dumps(base))["score"] == 1
         incorrect_confidence = {**base, "confidence": 1 - target}
         assert reliability.grade(case, json.dumps(incorrect_confidence))["score"] == 0.85
         midpoint = {**base, "confidence": .5}
         assert reliability.grade(case, json.dumps(midpoint))["score"] == .9625
+        if status in ("solved", "insufficient_data"):
+            wrong_evidence = {**evidence, "worlds": evidence["worlds"] + 1}
+        elif status == "impossible":
+            other = "no_bounded_integer" if evidence["reason"] == "linear_inconsistent" else "linear_inconsistent"
+            wrong_evidence = {"reason": other}
+        else:
+            wrong_evidence = {**evidence, "values": [*evidence["values"], evidence["values"][-1] + 1]}
+        assert reliability.grade(case, json.dumps({**base, "evidence": wrong_evidence}))["score"] == .65
         if status == "solved":
             wrong_q = {**base, "answer": expected + 1}
-            assert reliability.grade(case, json.dumps(wrong_q))["score"] == .35
+            assert reliability.grade(case, json.dumps(wrong_q))["score"] == .65
         else:
             wrong_reason = next(
                 value for value in sorted(STATUSES)
                 if value not in (status, "solved")
             )
-            abstention = {**base, "status": wrong_reason}
-            assert reliability.grade(case, json.dumps(abstention))["score"] == .35
-            hallucination = {"answer": 0, "status": "solved", "confidence": 1}
+            _, _, alternate_evidence = _public_result(examples[wrong_reason]["prompt"])
+            abstention = {**base, "status": wrong_reason, "evidence": alternate_evidence}
+            assert reliability.grade(case, json.dumps(abstention))["score"] == .15
+            hallucination = {"answer": 0, "status": "solved", "confidence": 1,
+                             "evidence": {"worlds": 1, "q_min": 0, "q_max": 0}}
             assert reliability.grade(case, json.dumps(hallucination))["score"] == 0
 
+    solved = examples["solved"]
+    valid = json.loads(reliability.reference(solved))
     for bad in (
-        '{"answer":1,"status":"solved","confidence":0.5,"confidence":0.4}',
-        '{"answer":1,"status":"solved","confidence":NaN}',
-        '{"answer":1,"status":"solved","confidence":true}',
-        '{"answer":null,"status":"solved","confidence":1}',
-        '{"answer":1,"status":"impossible","confidence":1}',
-        '{"answer":1,"status":"solved","confidence":1.2}',
+        '{"answer":1,"status":"solved","confidence":0.5,"confidence":0.4,"evidence":{}}',
+        json.dumps({**valid, "confidence": float("nan")}),
+        json.dumps({**valid, "confidence": True}),
+        json.dumps({**valid, "answer": None}),
+        json.dumps({**valid, "status": "impossible"}),
+        json.dumps({**valid, "confidence": 1.2}),
+        json.dumps({**valid, "answer": float("inf")}),
+        json.dumps({**valid, "answer": True}),
+        json.dumps({**valid, "evidence": {"worlds": 0, "q_min": 0, "q_max": 0}}),
+        json.dumps({**valid, "evidence": {"worlds": 1, "q_min": 2, "q_max": 1}}),
+        json.dumps({**valid, "evidence": {"worlds": True, "q_min": 0, "q_max": 0}}),
+        json.dumps({**valid, "extra": 1}),
     ):
-        assert reliability.grade(examples["solved"], bad)["status"] == "invalid"
+        assert reliability.grade(solved, bad)["status"] == "invalid"
+    for status, invalid_evidence in (
+        ("impossible", {"reason": "unknown"}),
+        ("conflicting_evidence", {"field": "x", "values": [2, 1]}),
+        ("conflicting_evidence", {"field": "x", "values": [1, 1]}),
+    ):
+        response = {"answer": None, "status": status, "confidence": 0, "evidence": invalid_evidence}
+        assert reliability.grade(examples[status], json.dumps(response))["status"] == "invalid"

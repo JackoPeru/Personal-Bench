@@ -1,4 +1,4 @@
-"""NOEMA-100 v3.0: deterministic expert-grade compositional reasoning R01-R20.
+"""NOEMA-100 v4.0: deterministic compositional reasoning R01-R20.
 
 Every private oracle is recomputed from the complete generated instance by an
 exhaustive search, shortest-path algorithm, or exact integer/rational arithmetic.
@@ -7,7 +7,7 @@ Expected model response: one valid JSON object with the sole key "answer".
 """
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from fractions import Fraction
 from functools import lru_cache
 from itertools import combinations, permutations, product
@@ -30,7 +30,7 @@ def _make(index: int, seed: int, title: str, prompt: str, answer: Any,
           complexity: dict | None = None) -> dict:
     return {
         "id": f"R{index:02d}", "title": title, "category": _CATEGORY,
-        "difficulty": "expert", "version": "3.0", "seed": seed,
+        "difficulty": "expert", "version": "4.0", "seed": seed,
         "prompt": prompt + '\nReturn only valid JSON with the key "answer"; do not include explanation.',
         "max_tokens": max_tokens, "timeout": timeout,
         "metadata": {"domain": "reasoning", "requires_external_data": False,
@@ -38,6 +38,22 @@ def _make(index: int, seed: int, title: str, prompt: str, answer: Any,
         "_answer": answer,
         "_complexity": complexity or {},
     }
+
+
+def _extend(case: dict, instructions: str, **fields: Any) -> dict:
+    """Append a coupled query to the same instance and answer contract."""
+    ending = '\nReturn only valid JSON with the key "answer"; do not include explanation.'
+    assert case["prompt"].endswith(ending)
+    base = case["_answer"]
+    case["_answer"] = {**(base if isinstance(base, dict) else {"base": base}), **fields}
+    case["prompt"] = (
+        case["prompt"][:-len(ending)]
+        + "\nFor the preceding result use its named fields, or base if it is a scalar. "
+        "Include these additional fields in the same answer object. "
+        + instructions + ending
+    ).replace("Return ONLY that letter string.", "The base field is the sensor string.")
+    case["_complexity"]["coupled_query"] = True
+    return case
 
 
 def _truth_value(kind: int, q: tuple[int, ...], bits: tuple[int, ...]) -> bool:
@@ -114,10 +130,35 @@ def _r01(seed: int) -> dict:
                     for (a, b), (base, toll, red, amber) in sorted(edges.items()))
         + "\nReport the exact integer count of admissible paths."
     )
-    return _make(1, seed, "History-dependent constrained DAG path counting",
+    robust = []
+
+    def audit(node, path, cost, reds, amber, marked, previous_red, seen_f, stress):
+        if node == 11:
+            if reds == 2 and amber >= 2 and marked == 1 and cost + stress <= budget:
+                robust.append((cost + stress, path))
+            return
+        for target, base, toll, red, yellow in outgoing[node]:
+            next_cost = (cost + base + toll + 2 * (previous_red == red == 1)
+                         - int(bool(seen_f) and bool(yellow)))
+            if next_cost <= budget:
+                audit(target, path + nodes[target], next_cost, reds + red,
+                      amber + yellow, marked + (target in (3, 6)), red,
+                      seen_f or target == 5, max(stress, 1 + toll + int(red and yellow)))
+
+    audit(0, "A", 0, 0, 0, 0, 0, False, 0)
+    assert robust
+    case = _make(1, seed, "History-dependent constrained DAG path counting",
                  prompt, answer, complexity={"nodes": 12, "arcs": len(edges),
                                               "states": solve.cache_info().currsize,
                                               "history_constraints": 7})
+    return _extend(case,
+        "A single unknown arc on the path may suffer an extra delay of "
+        "1+toll+(1 if both red and amber, else 0). The adversary chooses "
+        "the arc AFTER the path is fixed. A robust path must meet the same "
+        "budget under every such delay. Report robust_count, robust_cost "
+        "(minimum worst-case cost among robust paths), and robust_path "
+        "(lexicographically earliest path at that cost).",
+        robust_count=len(robust), robust_cost=min(robust)[0], robust_path=min(robust)[1])
 
 
 def _r02(seed: int) -> dict:
@@ -181,21 +222,84 @@ def _r02(seed: int) -> dict:
         + "\nCount all valid schedules and the alphabetically earliest nine-letter "
         "schedule. Answer with fields count and first."
     )
-    return _make(2, seed, "Staffing with interacting positions, teams and orders",
+    costs = [[[rng.randint(2, 15) for _ in people] for _ in range(9)]
+             for _ in range(2)]
+    schedules = []
+
+    def price(mask: int, last: int, order: str, a: int, b: int) -> None:
+        shift = mask.bit_count()
+        if shift == 9:
+            schedules.append((a, b, order))
+            return
+        for i, person in enumerate(people):
+            if mask >> i & 1 or person not in allowed[shift] or prereq[person] & ~mask:
+                continue
+            if last >= 0 and frozenset((person, people[last])) in rival_pairs:
+                continue
+            if shift in (2, 6) and person not in trained:
+                continue
+            if shift == 5 and teams[person] == teams[people[last]]:
+                continue
+            newmask = mask | 1 << i
+            if solve(newmask, i)[0]:
+                price(newmask, i, order + person, a + costs[0][shift][i],
+                      b + costs[1][shift][i]
+                      + 2 * (last >= 0 and teams[person] == teams[people[last]]))
+
+    price(0, -1, "", 0, 0)
+    best_a, best_b = min(a for a, _, _ in schedules), min(b for _, b, _ in schedules)
+    regret, _, order, a, b = min(
+        (max(a - best_a, b - best_b), a + b, order, a, b) for a, b, order in schedules)
+    case = _make(2, seed, "Staffing with interacting positions, teams and orders",
                  prompt, {"count": count, "first": first},
                  complexity={"candidates": math.factorial(9), "states": solve.cache_info().currsize,
                              "constraints": 7})
+    return _extend(case,
+        "Two demand scenarios add shift assignment costs. Each matrix has rows "
+        "shifts 1..9 and columns workers A..I. Scenario A matrix:\n"
+        + "\n".join(",".join(map(str, row)) for row in costs[0])
+        + "\nScenario B matrix:\n"
+        + "\n".join(",".join(map(str, row)) for row in costs[1])
+        + "\nIn B add 2 for every consecutive same-team pair. For each scenario "
+        "its benchmark is the minimum cost of ANY valid schedule in that scenario. "
+        "Choose ONE schedule minimizing maximum regret (its scenario cost minus "
+        "that scenario's benchmark). Break ties by lower sum of scenario costs, "
+        "then alphabetically earliest schedule. Report robust_order, regret, "
+        "scenario_costs (A,B).",
+        robust_order=order, regret=regret, scenario_costs=[a, b])
 
 
 def _r03(seed: int) -> dict:
     rng = _rng(seed, 103)
     names = "ABCDEFGHIJKLM"
-    witness = set(rng.sample("AB", 1) + rng.sample("CDEFG", 3) + rng.sample("HIJKLM", 2))
-    members = sorted(names.index(p) for p in witness)
-    forced = {tuple(sorted((members[i], members[i + 1]))) for i in range(len(members) - 1)}
-    candidates = [(a, b) for a in range(13) for b in range(a + 1, 13)
-                  if names[a] in witness or names[b] in witness]
-    edges = sorted(forced | set(rng.sample([e for e in candidates if e not in forced], 20)))
+    def connected(vertices: set[str], links: list[tuple[int, int]]) -> bool:
+        reached = {min(vertices)}
+        while True:
+            grown = reached | {names[b] for a, b in links
+                               if names[a] in reached and names[b] in vertices}
+            grown |= {names[a] for a, b in links
+                      if names[b] in reached and names[a] in vertices}
+            if grown == reached:
+                return reached == vertices
+            reached = grown
+
+    labels = "".join("".join(rng.sample(group, len(group)))
+                     for group in ("AB", "CDEFG", "HIJKLM"))
+    rename = dict(zip(names, labels))
+    backups = [{rename[c] for c in group}
+               for group in ("ACDEHIL", "BDEGIKM", "BCDGHIM", "ACEGKLM")]
+    edges = [(a, b) for a, b in combinations(range(13), 2)
+             if all(names[a] in w or names[b] in w for w in backups)]
+    removable = edges[:]
+    rng.shuffle(removable)
+    for edge in removable:
+        if len(edges) <= 20:
+            break
+        trial = [e for e in edges if e != edge]
+        if all(connected(w, trial) for w in backups):
+            edges = trial
+    edges.sort()
+    assert all(connected(w, edges) for w in backups)
     weights = [rng.randint(2, 16) for _ in names]
     feasible = []
     considered = 0
@@ -208,14 +312,7 @@ def _r03(seed: int) -> dict:
             continue
         considered += 1
         selected = [i for i in range(13) if bits >> i & 1]
-        reached = {selected[0]}
-        while True:
-            grown = reached | {b for a, b in edges if a in reached and b in selected}
-            grown |= {a for a, b in edges if b in reached and a in selected}
-            if grown == reached:
-                break
-            reached = grown
-        if len(reached) == len(selected):
+        if connected({names[i] for i in selected}, edges):
             feasible.append((sum(weights[i] for i in selected), len(selected),
                              "".join(names[i] for i in selected)))
     assert feasible
@@ -231,10 +328,44 @@ def _r03(seed: int) -> dict:
         + "\nMinimize total sensor cost; break ties by FEWEST sensors, then "
         "alphabetically ordered sensor string. Return ONLY that letter string."
     )
-    return _make(3, seed, "Connected weighted vertex cover with quotas", prompt,
+    designs = [(sum(1 << names.index(c) for c in text), cost, size, text)
+               for cost, size, text in feasible]
+    weights_by_mask = [sum(w for i, w in enumerate(weights) if mask >> i & 1)
+                       for mask in range(1 << len(names))]
+    plans = []
+    for mask, cost, size, text in designs:
+        repairs = {}
+        for i, letter in enumerate(names):
+            if mask >> i & 1:
+                options = [(weights_by_mask[other & ~mask], n, label)
+                           for other, _, n, label in designs if not (other >> i & 1)]
+                if not options:
+                    break
+                repairs[letter] = min(options)
+        else:
+            worst = cost + max(v[0] for v in repairs.values())
+            plans.append((worst, cost, size, text, repairs))
+    plan = min(plans, key=lambda x: x[:4]) if plans else None
+    case = _make(3, seed, "Connected weighted vertex cover with quotas", prompt,
                  cheapest[2], complexity={"subsets": 1 << 13, "arcs": len(edges),
                                          "coverage_feasible": considered,
                                          "connectivity_required": True})
+    return _extend(case,
+        "Consider failure of any ONE installed sensor after choosing an initial "
+        "feasible set. Its cost is sunk. After failure select any feasible set "
+        "excluding the failed vertex. Existing surviving sensors can be reused "
+        "for free, newly installed sensors cost their normal price, and retired "
+        "sensors have no refund. For each failure choose minimum additional "
+        "cost, then fewest sensors, then alphabetically earliest resulting string. "
+        "Choose an initial set permitting every single failure and minimizing "
+        "worst total sunk-plus-additional cost. Break initial ties by lower "
+        "initial cost, fewer initial sensors, then alphabetical string. Report "
+        "resilient_sensors, worst_total, and repairs (object mapping failed "
+        "letter to resulting sensor string). If no such initial set exists, "
+        "use null for all three fields.",
+        resilient_sensors=plan[3] if plan else None,
+        worst_total=plan[0] if plan else None,
+        repairs={k: v[2] for k, v in plan[4].items()} if plan else None)
 
 
 def _r04(seed: int) -> dict:
@@ -246,15 +377,21 @@ def _r04(seed: int) -> dict:
     initial = ((1 << 7) - 1, 0, 0, 0)
     frontier = [(0, initial)]
     distance = {initial: 0}
+    ways, routes = {initial: 1}, {initial: ()}
     answer = None
+    optimal_count, first_route = 0, None
     while frontier:
         cost, state = heapq.heappop(frontier)
         if distance[state] != cost:
             continue
+        if answer is not None and cost > answer:
+            break
         mask, side, returns, visited = state
         if mask == 0 and side == 1:
             answer = cost
-            break
+            optimal_count += ways[state]
+            first_route = routes[state] if first_route is None else min(first_route, routes[state])
+            continue
         choices = [i for i in range(7) if bool(mask & (1 << i)) == (side == 0)]
         for size in (1, 2):
             for group in combinations(choices, size):
@@ -270,9 +407,14 @@ def _r04(seed: int) -> dict:
                 nc = cost + max(times[i] for i in group) + friction * (side == 1) + extra
                 target = (newmask, 1 - side, nr,
                           visited | sum(1 << i for i in group))
+                route = routes[state] + ("".join("ABCDEFG"[i] for i in group),)
                 if nc < distance.get(target, 10 ** 18):
                     distance[target] = nc
+                    ways[target], routes[target] = ways[state], route
                     heapq.heappush(frontier, (nc, target))
+                elif nc == distance.get(target):
+                    ways[target] += ways[state]
+                    routes[target] = min(routes[target], route)
     assert answer is not None
     prompt = (
         "Seven people A-G and one flashlight begin on the LEFT of a bridge. "
@@ -287,9 +429,36 @@ def _r04(seed: int) -> dict:
         "times A-G: " + ", ".join(map(str, times))
         + ". Find the minimum total elapsed minutes."
     )
-    return _make(4, seed, "Bridge crossing with lifetime traveler fatigue", prompt,
+    case = _make(4, seed, "Bridge crossing with lifetime traveler fatigue", prompt,
                  answer, complexity={"hikers": 7, "history_mask": 1 << 7,
                                      "relaxed_states": len(distance), "constraints": 5})
+    return _extend(case,
+        "Count all distinct minimum-time trip sequences, and report the "
+        "lexicographically earliest among them. A trip is the sorted string "
+        "of its participants. Compare sequences as arrays of strings. "
+        "Report optimal_count and first_route (array of trip strings).",
+        optimal_count=optimal_count, first_route=list(first_route))
+
+
+@lru_cache(maxsize=1)
+def _digit_halves():
+    prefixes = []
+    suffixes = {}
+    for digits in product(range(10), repeat=5):
+        if any(a == b for a, b in zip(digits, digits[1:])):
+            continue
+        text = "".join(map(str, digits))
+        value = int(text)
+        ds = sum(digits) % 5
+        alt = (digits[0] - digits[1] + digits[2] - digits[3] + digits[4]) % 3
+        sevens = digits.count(7)
+        if sevens > 2:
+            continue
+        if digits[0]:
+            prefixes.append((text, value % 77, ds, alt, sevens))
+        if (digits[-1] % 2 == 0) != (digits[-1] in (0, 5)):
+            suffixes.setdefault((value % 77, ds, alt, sevens), []).append(text)
+    return prefixes, suffixes
 
 
 def _r05(seed: int) -> dict:
@@ -304,43 +473,27 @@ def _r05(seed: int) -> dict:
     digit_sum = sum(map(int, witness)) % 5
     alternating = sum((-1) ** i * int(d) for i, d in enumerate(witness)) % 3
 
-    @lru_cache(None)
-    def count(pos: int, mod: int, digitsum: int, alt: int,
-              sevens: int, prev: int) -> int:
-        if pos == 10:
-            return int(mod == residue and digitsum == digit_sum
-                       and alt == alternating and sevens == 2)
-        total = 0
-        for digit in range(1 if pos == 0 else 0, 10):
-            if digit == prev or sevens + (digit == 7) > 2:
-                continue
-            if pos == 9 and ((digit % 2 == 0) == (digit in (0, 5))):
-                continue
-            total += count(pos + 1, (10 * mod + digit) % 77,
-                           (digitsum + digit) % 5,
-                           (alt + (digit if pos % 2 == 0 else -digit)) % 3,
-                           sevens + (digit == 7), digit)
-        return total
+    prefixes, suffixes = _digit_halves()
+    blocks = []
+    for prefix, mod, ds, alt, sevens in prefixes:
+        key = ((residue - mod * 100000) % 77, (digit_sum - ds) % 5,
+               (alt - alternating) % 3, 2 - sevens)
+        tails = [tail for tail in suffixes.get(key, ()) if tail[0] != prefix[-1]]
+        if tails:
+            blocks.append((prefix, tails))
+    total = sum(len(tails) for _, tails in blocks)
+    assert total
 
-    total = count(0, 0, 0, 0, 0, -1)
-    assert total >= 1
-    prefix, state = "", (0, 0, 0, 0, 0, -1)
-    for pos in range(10):
-        _, mod, ds, alt, sevens, prev = state
-        for digit in range(1 if pos == 0 else 0, 10):
-            if digit == prev or sevens + (digit == 7) > 2:
-                continue
-            if pos == 9 and ((digit % 2 == 0) == (digit in (0, 5))):
-                continue
-            next_state = (pos + 1, (10 * mod + digit) % 77, (ds + digit) % 5,
-                          (alt + (digit if pos % 2 == 0 else -digit)) % 3,
-                          sevens + (digit == 7), digit)
-            if count(*next_state):
-                prefix += str(digit)
-                state = next_state
-                break
-        else:
-            raise AssertionError("Lost digit-DP witness")
+    def unrank(rank: int) -> int:
+        for prefix, tails in blocks:
+            if rank <= len(tails):
+                return int(prefix + tails[rank - 1])
+            rank -= len(tails)
+        raise AssertionError("Lost digit-DP witness")
+
+    smallest = unrank(1)
+    rank = rng.randint(1, total)
+    ranked = unrank(rank)
     prompt = (
         "Among all TEN-DIGIT decimal integers (first digit not zero), count "
         "those meeting ALL constraints: x mod 7 = "
@@ -351,11 +504,15 @@ def _r05(seed: int) -> dict:
         "holds. Report the exact count and smallest qualifying integer, "
         "with fields count and smallest."
     )
-    return _make(5, seed, "Ten-digit automaton with CRT and alternating checks",
-                 prompt, {"count": total, "smallest": int(prefix)},
+    case = _make(5, seed, "Ten-digit automaton with CRT and alternating checks",
+                 prompt, {"count": total, "smallest": smallest},
                  complexity={"candidate_integers": 9_000_000_000,
-                             "digit_dp_states": count.cache_info().currsize,
+                             "split_blocks": len(blocks),
                              "constraints": 7})
+    return _extend(case,
+        f"Also find the qualifying integer of rank {rank} in increasing numeric "
+        "order, with rank 1 assigned to the smallest. Report ranked.",
+        ranked=ranked)
 
 
 def _v3_causal(exogenous: dict[str, int], interventions: dict[str, int]) -> dict[str, int]:
@@ -436,9 +593,31 @@ def _r06(seed: int) -> dict:
         "intervention. Probability fields MUST be reduced strings p/q (even /1). "
         "Answer with fields worlds, p_j_do_bf, p_k_do_ad, joint_switchers."
     )
-    return _make(6, seed, "Abductive counterfactual probabilities across worlds",
+    allowed = "CFGH"
+    prices = {k: rng.randint(1, 6) for k in allowed}
+    target = rng.randrange(2)
+    plans = []
+    for settings in product((-1, 0, 1), repeat=len(allowed)):
+        intervention = {k: v for k, v in zip(allowed, settings) if v >= 0}
+        if all(_v3_causal(exo, intervention)["I"] == target for _, exo in compatible):
+            plan = tuple(f"{k}={v}" for k, v in intervention.items())
+            plans.append((sum(prices[k] for k in intervention), plan))
+    assert plans  # Setting C and H controls I regardless of the exogenous bits.
+    price, plan = min(plans)
+    case = _make(6, seed, "Abductive counterfactual probabilities across worlds",
                  prompt, outcome, complexity={"exogenous_worlds": 32, "structural_equations": 11,
                                               "interventions": 3, "filtered_worlds": len(compatible)})
+    return _extend(case,
+        "A controller may replace any subset of C,F,G,H equations with constants "
+        "0 or 1. Costs per replaced equation are "
+        + ", ".join(f"{k}:{v}" for k, v in prices.items())
+        + f". Find the minimum-cost intervention forcing I={target} in EVERY "
+        "factually compatible world. Among minimum-cost interventions choose "
+        "the lexicographically earliest array of 'variable=value' strings, "
+        "sorted by variable. Report control_cost, control_plan, and "
+        "control_count (number of distinct minimum-cost interventions).",
+        control_cost=price, control_plan=list(plan),
+        control_count=sum(cost == price for cost, _ in plans))
 
 
 def _v3_truth(kind: int, ids: tuple[int, ...], bits: tuple[int, ...]) -> bool:
@@ -486,21 +665,33 @@ def _r07(seed: int) -> dict:
         "(P..Z order, 1=knight); find the lexicographically first, and MAXIMUM "
         "possible number of knights. Answer fields count, first, max_knights."
     )
-    return _make(7, seed, "Self-referential knight logic with cardinal quantifiers",
+    repairs = []
+    for bits in product((0, 1), repeat=len(names)):
+        errors = [names[i] for i, (kind, ids, negate) in enumerate(rules)
+                  if (_v3_truth(kind, ids, bits) != negate) != bool(bits[i])]
+        if len(errors) == 1:
+            repairs.append(("".join(map(str, bits)), errors[0]))
+    case = _make(7, seed, "Self-referential knight logic with cardinal quantifiers",
                  prompt, {"count": len(valid), "first": min(valid),
                           "max_knights": max(v.count("1") for v in valid)},
                  complexity={"assignments": 1 << 11, "statements": 11,
                              "global_quantifiers": sum(k >= 5 for k, _, _ in rules)})
+    return _extend(case,
+        "Counterfactual audit. Suppose exactly ONE statement was transcribed "
+        "with its entire truth value negated. An assignment qualifies for this "
+        "audit iff exactly one speaker's statement disagrees with that speaker's "
+        "knight status. Report repair_count, suspects (sorted string of all "
+        "possible disagreeing speakers), and repair_first (lexicographically "
+        "smallest qualifying bit string). Use the same P..Z order.",
+        repair_count=len(repairs), suspects="".join(sorted({s for _, s in repairs})),
+        repair_first=min(repairs)[0] if repairs else None)
 
 
 def _r08(seed: int) -> dict:
     rng = _rng(seed, 108)
     original = [rng.randrange(7) for _ in range(25)]
-    board = original[:]
     rounds = rng.randint(27, 34)
-    best_checksum, best_round = -1, -1
-    for t in range(1, rounds + 1):
-        old = board[:]
+    def advance(old: list[int], t: int) -> list[int]:
         global_even = int(sum(old) % 2 == 0)
         new = []
         for r in range(5):
@@ -515,10 +706,27 @@ def _r08(seed: int) -> dict:
                     candidate = at(-1, 1) * at(1, -1) + 3 * at(0, 0) + at(1, 0)
                 shock = int(global_even and (r + 2 * c + t) % 4 == 0)
                 new.append((candidate + shock + (t % 7)) % 7)
-        board = new
+        return new
+
+    board = original[:]
+    best_checksum, best_round = -1, -1
+    for t in range(1, rounds + 1):
+        board = advance(board, t)
         checksum = sum((i + 1) * v for i, v in enumerate(board))
         if checksum > best_checksum:
             best_checksum, best_round = checksum, t
+    injections = []
+    for when in (5, 12, 20):
+        for r, c in ((0, 0), (2, 3), (4, 1)):
+            altered = original[:]
+            for t in range(1, rounds + 1):
+                if t == when:
+                    i = 5 * r + c
+                    altered[i] = (altered[i] + 1) % 7
+                altered = advance(altered, t)
+            distance = sum(a != b for a, b in zip(board, altered))
+            injections.append((-distance, when, r, c, "".join(map(str, altered))))
+    distance, when, r, c, altered = min(injections)
     prompt = (
         "A 5x5 TOROIDAL board (rows/columns 0..4, all indexes wrap mod 5) "
         "contains digits 0..6. All 25 cells update SIMULTANEOUSLY each round "
@@ -537,12 +745,22 @@ def _r08(seed: int) -> dict:
         "weighted checksum among all rounds 1..N. Answer fields final, "
         "checksum, peak_round."
     )
-    return _make(8, seed, "Toroidal automaton with global state feedback", prompt,
+    case = _make(8, seed, "Toroidal automaton with global state feedback", prompt,
                  {"final": "".join(map(str, board)),
                   "checksum": sum((i + 1) * v for i, v in enumerate(board)),
                   "peak_round": best_round},
                  complexity={"cells": 25, "rounds": rounds, "updates": 25 * rounds,
                              "nonlocal_feedback": True})
+    return _extend(case,
+        "Counterfactual injection: immediately BEFORE round 5, 12, or 20, "
+        "increase ONE cell by 1 modulo 7. The allowed cells are (0,0), (2,3), "
+        "(4,1), and any allowed round can be paired with any allowed cell. "
+        "Run each single injection independently from the original board. "
+        "Choose the injection maximizing final-board Hamming distance from "
+        "the unmodified run. Break ties by earliest round, then row, then "
+        "column. Report injection=[round,row,column], distance, and "
+        "altered_final (25-digit row-major string).",
+        injection=[when, r, c], distance=-distance, altered_final=altered)
 
 
 def _r09(seed: int) -> dict:
@@ -589,6 +807,18 @@ def _r09(seed: int) -> dict:
     assert winners
     best_cost = min(cost for cost, path in winners)
     paths = sorted(path for cost, path in winners if cost == best_cost)
+    alternatives = []
+    for primary, path in winners:
+        secondary = previous = 0
+        for u, v in zip(path, path[1:]):
+            base, blue, amber, phase = edges[nodes.index(u), nodes.index(v)]
+            secondary += base + 2 * (secondary % 2 != phase) + 2 * (previous == blue == 1) + amber
+            previous = blue
+        alternatives.append((primary, secondary, path))
+    best_secondary = min(b for _, b, _ in alternatives)
+    regret, _, route, a, b = min(
+        (max(a - best_cost, b - best_secondary), a + b, path, a, b)
+        for a, b, path in alternatives)
     prompt = (
         "Directed network A-K with potentially CYCLIC arcs. Find SIMPLE "
         "paths from A to K (no repeated vertex), at most EIGHT edges, exactly "
@@ -604,21 +834,33 @@ def _r09(seed: int) -> dict:
         "and the lexicographically smallest minimum-cost path. Answer with "
         "fields cost, count and path."
     )
-    return _make(9, seed, "Time-parity dependent cheapest simple paths", prompt,
+    case = _make(9, seed, "Time-parity dependent cheapest simple paths", prompt,
                  {"cost": best_cost, "count": len(paths), "path": paths[0]},
                  complexity={"nodes": 11, "arcs": len(edges), "enumerated_prefixes": explored,
                              "history_constraints": 7})
+    return _extend(case,
+        "Under a second traffic regime, the same arcs have cost base+2 when "
+        "the accumulated SECOND-REGIME cost parity DIFFERS from phase, "
+        "plus 2 for consecutive blue arcs and plus 1 for an amber arc. "
+        "Each regime starts at zero and tracks its own accumulated cost. "
+        "Find a single admissible path minimizing maximum regret across "
+        "both regimes, where regret is cost minus the minimum admissible "
+        "cost in that regime. Break ties by lower sum of costs, then "
+        "lexicographically earliest path. Report robust_path, regret, "
+        "and regime_costs (first and second regime).",
+        robust_path=route, regret=regret, regime_costs=[a, b])
 
 
 def _r10(seed: int) -> dict:
     rng = _rng(seed, 110)
     codes = ["".join(p) for p in permutations("012345678", 6)]
+    masks = {code: sum(1 << int(digit) for digit in code) for code in codes}
     secret = rng.choice(codes)
     guesses = rng.sample([code for code in codes if code != secret], 8)
 
     def feedback(guess: str, code: str) -> tuple[int, int]:
         exact = sum(a == b for a, b in zip(guess, code))
-        return exact, len(set(guess) & set(code)) - exact
+        return exact, (masks[guess] & masks[code]).bit_count() - exact
 
     corrupt = (rng.randrange(4), rng.randrange(4, 8))
     rows = [(guess, *feedback(guess, secret)) for guess in guesses]
@@ -629,11 +871,20 @@ def _r10(seed: int) -> dict:
         rows[i] = (guesses[i], *feedback(guesses[i], other))
     valid = []
     for code in codes:
-        mismatches = [i for i, (guess, exact, misplaced) in enumerate(rows)
-                      if feedback(guess, code) != (exact, misplaced)]
-        if len(mismatches) == 2 and sum(i < 4 for i in mismatches) == 1:
+        errors = [0, 0]
+        for i, (guess, exact, misplaced) in enumerate(rows):
+            errors[i // 4] += feedback(guess, code) != (exact, misplaced)
+            if errors[i // 4] > 1:
+                break
+        if errors == [1, 1]:
             valid.append(code)
     assert secret in valid
+    probes = sorted(rng.sample([code for code in codes if code not in guesses], 8))
+    choices = []
+    for probe in probes:
+        buckets = Counter(feedback(probe, code) for code in valid)
+        choices.append((max(buckets.values()), sum(n * n for n in buckets.values()), probe))
+    worst, squared, probe = min(choices)
     prompt = (
         "Secret code is a SIX-character arrangement of six distinct digits "
         "from 0..8 (leading 0 permitted). For each guess, exact=digits in "
@@ -648,10 +899,19 @@ def _r10(seed: int) -> dict:
         "condition, and return the alphabetically earliest code, including "
         "leading zero. Answer fields count and first."
     )
-    return _make(10, seed, "Double-corrupted Mastermind with partitioned adversary",
+    case = _make(10, seed, "Double-corrupted Mastermind with partitioned adversary",
                  prompt, {"count": len(valid), "first": min(valid)},
                  complexity={"candidate_codes": len(codes), "clues": 8,
                              "corrupted_clues": 2})
+    return _extend(case,
+        "A ninth, guaranteed accurate guess may be selected from these probes: "
+        + ", ".join(probes)
+        + ". Partition the currently valid codes by the exact/misplaced feedback "
+        "each probe would produce. Choose the probe minimizing the largest "
+        "partition size, then the sum of squared partition sizes, then "
+        "lexicographic probe order. Report probe, largest_bucket and "
+        "squared_buckets.",
+        probe=probe, largest_bucket=worst, squared_buckets=squared)
 
 
 def _r11(seed: int) -> dict:
@@ -705,6 +965,33 @@ def _r11(seed: int) -> dict:
                 seen.add(identity)
                 queue.append((nxt, action, newused, sequence + action))
     assert best is not None
+    prices = dict(zip(moves, rng.sample(range(1, 10), len(moves))))
+    weighted_start = (start, "", 0)
+    weighted_frontier = [(0, 0, "", weighted_start)]
+    weighted_dist = {weighted_start: (0, 0, "")}
+    weighted = None
+    while weighted_frontier:
+        cost, presses, sequence, identity = heapq.heappop(weighted_frontier)
+        if weighted_dist[identity] != (cost, presses, sequence):
+            continue
+        state, last, used = identity
+        if state == target and used == 7:
+            weighted = cost, presses, sequence
+            break
+        for action, vector in moves.items():
+            if action == last:
+                continue
+            nxt = apply(state, action)
+            if nxt in forbidden:
+                continue
+            newused = used | (1 << mandatory.index(action)) if action in mandatory else used
+            key = nxt, action, newused
+            proposal = (cost + prices[action] + 2 * sum(a + b >= 7 for a, b in zip(state, vector)),
+                        presses + 1, sequence + action)
+            if proposal < weighted_dist.get(key, (float("inf"), 0, "")):
+                weighted_dist[key] = proposal
+                heapq.heappush(weighted_frontier, (*proposal, key))
+    assert weighted is not None
     prompt = (
         "A modular lock has FOUR digits in 0..6. Buttons add vectors MODULO 7: "
         + ", ".join(f"{a}={vector}" for a, vector in moves.items())
@@ -717,17 +1004,25 @@ def _r11(seed: int) -> dict:
         "then choose the lexicographically earliest press string among minimum "
         "solutions under P<Q<R<S<T. Answer fields presses and sequence."
     )
-    return _make(11, seed, "Shortest modular lock sequence with obligations", prompt,
+    case = _make(11, seed, "Shortest modular lock sequence with obligations", prompt,
                  {"presses": len(best), "sequence": best},
                  complexity={"dial_states": 7 ** 4, "memory_states": 6 * 8,
                              "forbidden": len(forbidden), "search_states": len(seen)})
+    return _extend(case,
+        "Under a new power budget, each press costs its base price plus 2 "
+        "for EACH digit that wraps past 6 on that press. Button prices: "
+        + ", ".join(f"{k}:{v}" for k, v in prices.items())
+        + ". All original validity rules still hold. Minimize power, then "
+        "number of presses, then lexicographic sequence. Report power, "
+        "power_presses, power_sequence.",
+        power=weighted[0], power_presses=weighted[1], power_sequence=weighted[2])
 
 
 def _r12(seed: int) -> dict:
     rng = _rng(seed, 112)
     n, pick = 22, 8
-    planted = rng.choice([row for row in combinations(range(1, n + 1), pick)
-                          if all(b - a > 1 for a, b in zip(row, row[1:]))])
+    compact = rng.choice(list(combinations(range(1, n - pick + 2), pick)))
+    planted = tuple(value + i for i, value in enumerate(compact))
     weights = [rng.randint(2, 34) for _ in range(n)]
     profits = [rng.randint(8, 59) for _ in range(n)]
     red = set(rng.sample(planted, 3)) | set(rng.sample(
@@ -739,30 +1034,41 @@ def _r12(seed: int) -> dict:
     conflicts = sorted(rng.sample(allowed_conflicts, 7))
     synergies = {pair: rng.randint(-20, 29)
                  for pair in rng.sample(list(combinations(range(1, n + 1), 2)), 12)}
+    second_profits = [rng.randint(8, 59) for _ in profits]
+    second_synergies = {pair: rng.randint(-20, 29) for pair in synergies}
     weight_target = sum(weights[i - 1] for i in planted)
     best = None
     candidates = 0
-    for row in combinations(range(1, n + 1), pick):
-        if any(b == a + 1 for a, b in zip(row, row[1:])):
-            continue
+    alternatives = []
+    for compact in combinations(range(1, n - pick + 2), pick):
+        row = tuple(value + i for i, value in enumerate(compact))
         if len(red.intersection(row)) != 3 or len(special.intersection(row)) < 2:
             continue
         if any(a in row and b in row for a, b in conflicts):
             continue
-        if sum(weights[i - 1] for i in row) != weight_target:
+        if abs(sum(weights[i - 1] for i in row) - weight_target) > 3:
             continue
         candidates += 1
         outcome = sum(profits[i - 1] for i in row)
         outcome += sum(bonus for (a, b), bonus in synergies.items()
                        if a in row and b in row)
+        other = sum(second_profits[i - 1] for i in row)
+        other += sum(bonus for (a, b), bonus in second_synergies.items()
+                     if a in row and b in row)
+        alternatives.append((outcome, other, row))
         objective = (-outcome, row)
         if best is None or objective < best:
             best = objective
     assert best is not None
+    benchmark_a = max(a for a, _, _ in alternatives)
+    benchmark_b = max(b for _, b, _ in alternatives)
+    regret, _, bins, profit_a, profit_b = min(
+        (max(benchmark_a - a, benchmark_b - b), -a - b, row, a, b)
+        for a, b, row in alternatives)
     prompt = (
         "Choose EXACTLY EIGHT of 22 numbered bins 1..22. No two selected "
-        "bin IDs are consecutive. Their weights must sum to EXACTLY "
-        f"{weight_target}. Exactly THREE selected bins must be RED "
+        "bin IDs are consecutive. Their weights must sum within 3 of "
+        f"{weight_target} inclusive. Exactly THREE selected bins must be RED "
         f"{sorted(red)}; at least TWO must be SPECIAL {sorted(special)}. "
         "At most one member of each incompatible pair may be chosen: "
         + ", ".join(f"({a},{b})" for a, b in conflicts)
@@ -775,11 +1081,21 @@ def _r12(seed: int) -> dict:
         "then choose the lexicographically earliest ascending list of bin IDs. "
         "Answer fields profit (integer), bins (eight-integer array)."
     )
-    return _make(12, seed, "Synergistic exact knapsack with interacting quotas", prompt,
+    case = _make(12, seed, "Synergistic exact knapsack with interacting quotas", prompt,
                  {"profit": -best[0], "bins": list(best[1])},
                  complexity={"candidate_subsets": math.comb(n, pick),
                              "exact_feasible": candidates, "pair_synergies": len(synergies),
                              "constraints": 7})
+    return _extend(case,
+        "Under a second market, base profits for bins 1..22 are "
+        + ",".join(map(str, second_profits)) + ". Second-market pair synergies: "
+        + ", ".join(f"({a},{b}):{v:+d}" for (a, b), v in sorted(second_synergies.items()))
+        + ". Using the same feasible selections, choose one minimizing maximum "
+        "profit regret across both markets. Each market's benchmark is its "
+        "highest feasible profit. Break ties by greater combined profit, then "
+        "lexicographically earliest bins. Report robust_bins, regret, and "
+        "market_profits (first, second).",
+        robust_bins=list(bins), regret=regret, market_profits=[profit_a, profit_b])
 
 
 def _v3_irv(ballots: list[tuple[int, str]], members: str, excluded: str = "") -> tuple[str, str, int]:
@@ -823,6 +1139,18 @@ def _r13(seed: int) -> dict:
     excluded = rng.choice(members)
     winner, elimination, margin = _v3_irv(ballots, members)
     other_win, other_elim, _ = _v3_irv(ballots, members, excluded)
+    fees = [rng.randint(2, 15) for _ in ballots]
+    campaigns = []
+    for i, (weight, ranking) in enumerate(ballots):
+        for j in range(len(ranking) - 1):
+            changed = ranking[:j] + ranking[j + 1] + ranking[j] + ranking[j + 2:]
+            trial = ballots[:]
+            trial[i] = weight, changed
+            elected, dropped, _ = _v3_irv(trial, members)
+            campaigns.append((elected, fees[i], i + 1, j + 1, dropped))
+    reachable = sorted({c for c, _, _, _, _ in campaigns} - {winner})
+    target = rng.choice(reachable) if reachable else winner
+    campaign = min((fee, row, pos, dropped) for c, fee, row, pos, dropped in campaigns if c == target)
     prompt = (
         "EIGHT-candidate instant-runoff election A-H with weighted PARTIAL "
         "ballots. Each ballot votes for its highest-ranked still-active "
@@ -843,12 +1171,22 @@ def _r13(seed: int) -> dict:
         "(disqualification election winner), alternative_eliminated "
         "(six-letter elimination order)."
     )
-    return _make(13, seed, "Exhausting instant-runoff under candidate removal",
+    case = _make(13, seed, "Exhausting instant-runoff under candidate removal",
                  prompt, {"winner": winner, "eliminated": elimination,
                           "final_margin": margin, "alternative_winner": other_win,
                           "alternative_eliminated": other_elim},
                  complexity={"candidates": 8, "ballot_groups": len(ballots),
                              "simulated_rounds": 7 + 6, "counterfactual_elections": 1})
+    return _extend(case,
+        "A campaign may exchange two ADJACENT names in exactly ONE ballot "
+        "group, changing the ranking for every voter in that group. Group "
+        "exchange fees in displayed row order: " + ",".join(map(str, fees))
+        + f". Target candidate={target}. Among exchanges that elect the "
+        "target in a fresh normal election, minimize fee, then row number, "
+        "then the 1-based position of the left exchanged name. Report "
+        "campaign_cost, swap=[row,position], and campaign_eliminated.",
+        campaign_cost=campaign[0], swap=list(campaign[1:3]),
+        campaign_eliminated=campaign[3])
 
 
 def _v3_sensor(counts: tuple[int, ...], observations: str) -> tuple[Fraction, Fraction]:
@@ -890,6 +1228,25 @@ def _r14(seed: int) -> dict:
                     Fraction(0)) / evidence
     def frac(v: Fraction) -> str:
         return f"{v.numerator}/{v.denominator}"
+    service = rng.randint(4, 9)
+    fee = Fraction(rng.randint(1, 3), 8)
+    defer_costs = [1, 5, 9]
+    predicted = {}
+    for color in "RBG":
+        mass = loss = Fraction(0)
+        for prior, bag, cost in zip(priors, bags, defer_costs):
+            likelihood, bad = _v3_sensor(bag, observed + color)
+            mass += prior * likelihood
+            loss += prior * (cost * likelihood + 4 * bad)
+        predicted[color] = mass / evidence, loss / mass
+    expected_defer = sum((p * loss for p, loss in predicted.values()), Fraction(0))
+    no_test = min(Fraction(service), expected_defer)
+    test_loss = fee + sum((p * min(Fraction(service), loss)
+                           for p, loss in predicted.values()), Fraction(0))
+    policy = {c: "service" if loss >= service else "defer"
+              for c, (_, loss) in predicted.items()}
+    without = "service" if service <= expected_defer else "defer"
+    decision = "test" if test_loss < no_test else without
     prompt = (
         "Choose one of bags X,Y,Z with prior weights X:Y:Z="
         + ":".join(map(str, priors)) + ". Bags contain counts (RED,BLUE,GREEN): "
@@ -910,10 +1267,24 @@ def _r14(seed: int) -> dict:
         "sensor modes and bags exactly. Return fully reduced fraction "
         "strings p/q (including /1), as fields bag_y and final_bad."
     )
-    return _make(14, seed, "Exact hidden-Markov Bayes with inventory depletion", prompt,
+    case = _make(14, seed, "Exact hidden-Markov Bayes with inventory depletion", prompt,
                  {"bag_y": frac(posterior_y), "final_bad": frac(final_bad)},
                  complexity={"bags": 3, "observations": 6, "hidden_modes": 2,
                              "latent_paths_naive": 6 ** 6, "exact_fraction": True})
+    return _extend(case,
+        f"Decision before a seventh draw: service costs {service}. Deferring "
+        "costs 1 for X, 5 for Y, 9 for Z, plus 4 if the sensor mode used "
+        "for the SEVENTH draw is BAD. The seventh draw and mode transition "
+        "follow the same rules even if no report is purchased. You may buy "
+        f"that report for an extra {frac(fee)} before choosing service or defer. "
+        "Evaluate expected loss conditional on the six reports. For each "
+        "possible seventh report choose the cheaper action; ties favor service. "
+        "Report no_test_loss and test_loss (including fee) as reduced p/q, "
+        "without_test (best action without report, ties favor service), "
+        "policy (map R,B,G to action after buying), and decision "
+        "(test only when strictly cheaper, otherwise without_test).",
+        no_test_loss=frac(no_test), test_loss=frac(test_loss),
+        without_test=without, policy=policy, decision=decision)
 
 
 def _r15(seed: int) -> dict:
@@ -951,6 +1322,15 @@ def _r15(seed: int) -> dict:
     assert valid
     shortest = min(v[0] for v in valid)
     optimum = sorted(v for v in valid if v[0] == shortest)
+    tests = sorted({"".join(sorted(rng.sample(names, rng.randint(2, 6))))
+                    for _ in range(12)})
+    test_costs = {group: rng.randint(1, 9) for group in tests}
+    probes = []
+    for group in tests:
+        failures = sum(not set(modules).isdisjoint(group) for _, modules, _ in valid)
+        probes.append((max(failures, len(valid) - failures), test_costs[group], group,
+                       failures))
+    worst, fee, probe, failures = min(probes)
     prompt = (
         "A fourteen-module system A-N has UNKNOWN defective modules. A "
         "test of a given module subset should FAIL iff AT LEAST ONE of its "
@@ -969,11 +1349,22 @@ def _r15(seed: int) -> dict:
         "report the 1-based number of the wrong test for THAT earliest "
         "module string. Answer fields size, count, modules and wrong_test."
     )
-    return _make(15, seed, "Fault diagnosis with one unknown adversarial sensor",
+    case = _make(15, seed, "Fault diagnosis with one unknown adversarial sensor",
                  prompt, {"size": shortest, "count": len(optimum),
                           "modules": optimum[0][1], "wrong_test": optimum[0][2]},
                  complexity={"modules": 14, "tests": len(rows), "candidate_fault_sets": considered,
                              "adversarial_test_errors": 1})
+    return _extend(case,
+        "A new, perfectly reliable pooled test may be chosen from these "
+        "group:cost options: " + ", ".join(f"{g}:{c}" for g, c in test_costs.items())
+        + ". Consider ALL defect sets compatible with exactly one wrong "
+        "recorded result, including nonminimum sets. A new test FAILS iff "
+        "its group contains a defective module. Choose the test minimizing "
+        "the maximum number of surviving candidate sets over PASS and FAIL, "
+        "then lower cost, then alphabetically earliest group. Report "
+        "next_test, worst_remaining, fail_remaining, and pass_remaining.",
+        next_test=probe, worst_remaining=worst, fail_remaining=failures,
+        pass_remaining=len(valid) - failures)
 
 
 def _r16(seed: int) -> dict:
@@ -983,10 +1374,10 @@ def _r16(seed: int) -> dict:
     rng.shuffle(planted)
     possible = [(a, b) for a in range(11) for b in range(a + 1, 11)
                 if planted[a] != planted[b]]
-    edges = sorted(rng.sample(possible, 21))
+    edges = sorted(rng.sample(possible, 12))
     edge_set = set(edges)
     distant_candidates = [pair for pair in possible if pair not in edge_set]
-    distant = sorted(rng.sample(distant_candidates, 4))
+    distant = sorted(rng.sample(distant_candidates, 2))
     forbidden = [rng.choice([c for c in colors if c != planted[i]]) for i in range(11)]
     checksum = sum((i + 1) * int(c) for i, c in enumerate(planted)) % 7
     constraints = {i: [] for i in range(11)}
@@ -1017,6 +1408,15 @@ def _r16(seed: int) -> dict:
 
     search(0, 0)
     assert matches
+    initial = min(matches)
+    same = [(a, b) for a, b in combinations(range(11), 2)
+            if initial[a] == initial[b] and (a, b) not in edge_set and (a, b) not in distant]
+    alternatives = [(a, b) for a, b in same if any(text[a] != text[b] for text in matches)]
+    new_edge = rng.choice(alternatives or same)
+    change_costs = [rng.randint(1, 7) for _ in vertices]
+    repairs = [(sum(change_costs[i] for i, (a, b) in enumerate(zip(initial, text)) if a != b),
+                text) for text in matches if text[new_edge[0]] != text[new_edge[1]]]
+    repair = min(repairs) if repairs else None
     prompt = (
         "Color eleven vertices A-K with digits 0,1,2,3, satisfying ALL "
         "constraints. Every undirected GRAPH edge requires different colors "
@@ -1035,11 +1435,23 @@ def _r16(seed: int) -> dict:
         "find the lexicographically first eleven-digit color string A-K. "
         "Answer fields count and first."
     )
-    return _make(16, seed, "List coloring with global counts and modular checks",
+    case = _make(16, seed, "List coloring with global counts and modular checks",
                  prompt, {"count": len(matches), "first": min(matches)},
                  complexity={"vertices": 11, "naive_assignments": 4 ** 11,
                              "search_nodes": visited, "edges": len(edges),
                              "distant_exclusions": len(distant)})
+    return _extend(case,
+        "A new unequal-color constraint is added between "
+        + vertices[new_edge[0]] + vertices[new_edge[1]]
+        + ". Start from the lexicographically first original coloring. A "
+        "vertex recoloring costs its listed price, independent of the new color. "
+        "All original constraints must still hold in the final coloring. "
+        "Prices A-K: " + ",".join(map(str, change_costs))
+        + ". Find the minimum total cost to reach a valid final coloring, "
+        "breaking ties by lexicographically earliest final coloring. "
+        "Intermediate states need not be valid. Report repair_cost and "
+        "repaired; use null for both if impossible.",
+        repair_cost=repair[0] if repair else None, repaired=repair[1] if repair else None)
 
 
 def _r17(seed: int) -> dict:
@@ -1052,6 +1464,7 @@ def _r17(seed: int) -> dict:
         jobs.append((f"J{index + 1:02d}", release, duration, deadline,
                      rng.randint(9, 48), rng.choice("ABC"),
                      rng.randint(3, 9)))
+    alternate_durations = [max(1, job[2] + rng.randint(-1, 2)) for job in jobs]
     setup = rng.randint(2, 5)
     energy_cap = rng.randint(31, 40)
     conflicts = sorted(rng.sample(list(combinations(range(10), 2)), 5))
@@ -1066,18 +1479,33 @@ def _r17(seed: int) -> dict:
         for i in range(10)
     }
     best = (0, 0, ())
+    robust_best = (0, 0, 0, ())
     explored = 0
-    dominated: dict[tuple[int, int, int, int], tuple[int, tuple[str, ...]]] = {}
+    dominated = {}
 
-    def search(elapsed: int, last: int, used: int, energy: int,
+    def finish_at(elapsed: int, last: int, i: int, duration: int) -> int:
+        _, release, _, _, _, mode, _ = jobs[i]
+        begin = max(elapsed + (setup if last >= 0 and jobs[last][5] != mode else 0), release)
+        while True:
+            overlap = next(((a, b) for a, b in blackouts
+                            if begin < b and begin + duration > a), None)
+            if overlap is None:
+                return begin + duration
+            begin = overlap[1]
+
+    def search(elapsed: int, alternate: int | None, last: int, used: int, energy: int,
                reward: int, order: tuple[str, ...]) -> None:
-        nonlocal best, explored
+        nonlocal best, robust_best, explored
         explored += 1
         candidate = (reward, elapsed, order)
         if (-candidate[0], candidate[1], candidate[2]) < (
                 -best[0], best[1], best[2]):
             best = candidate
-        key = (used, last, elapsed, energy)
+        if alternate is not None:
+            proposal = (-reward, max(elapsed, alternate), elapsed, order)
+            if proposal < robust_best:
+                robust_best = proposal
+        key = (used, last, elapsed, alternate, energy)
         old = dominated.get(key)
         if old is not None and (reward < old[0] or (reward == old[0] and order >= old[1])):
             return
@@ -1087,19 +1515,14 @@ def _r17(seed: int) -> dict:
                 continue
             if conflicts_by_index[i] & used or parents[i] & ~used:
                 continue
-            begin = max(elapsed + (setup if last >= 0 and jobs[last][5] != mode else 0),
-                        release)
-            while True:
-                overlap = next(((a, b) for a, b in blackouts
-                                if begin < b and begin + duration > a), None)
-                if overlap is None:
-                    break
-                begin = overlap[1]
-            finish = begin + duration
+            finish = finish_at(elapsed, last, i, duration)
             if finish <= deadline:
-                search(finish, i, used | (1 << i), energy + consumption,
+                other = finish_at(alternate, last, i, alternate_durations[i]) if alternate is not None else None
+                if other is not None and other > deadline:
+                    other = None
+                search(finish, other, i, used | (1 << i), energy + consumption,
                        reward + value, order + (name,))
-    search(0, -1, 0, 0, 0, ())
+    search(0, 0, -1, 0, 0, 0, ())
     assert best[0] > 0
     prompt = (
         "Schedule any subset of TEN optional jobs on ONE nonpreemptive "
@@ -1126,17 +1549,27 @@ def _r17(seed: int) -> dict:
         "Empty schedule has reward and time 0. Return fields reward, "
         "finish_time and order."
     )
-    return _make(17, seed, "Resource-budgeted scheduling with forbidden intervals",
+    case = _make(17, seed, "Resource-budgeted scheduling with forbidden intervals",
                  prompt, {"reward": best[0], "finish_time": best[1],
                           "order": list(best[2])}, max_tokens=2200,
                  complexity={"jobs": len(jobs), "conflicts": len(conflicts),
                              "prerequisites": len(prerequisites), "energy_cap": energy_cap,
                              "blackouts": len(blackouts), "search_nodes": explored})
+    return _extend(case,
+        "A second operating condition changes durations for J01..J10 to "
+        + ",".join(map(str, alternate_durations))
+        + ". Choose ONE job order feasible under BOTH conditions, using "
+        "earliest possible starts separately in each. Maximize reward, then "
+        "minimize the worse of the two finish times, then the original-condition "
+        "finish time, then lexicographic order. Report robust_reward, "
+        "robust_order, finish_worst, finish_original.",
+        robust_reward=-robust_best[0], robust_order=list(robust_best[3]),
+        finish_worst=robust_best[1], finish_original=robust_best[2])
 
 
 def _r18(seed: int) -> dict:
     rng = _rng(seed, 118)
-    n = 14
+    n = 16
     planted = tuple(rng.randrange(2) for _ in range(n))
     rows, seen = [], set()
     while len(rows) < 15:
@@ -1156,18 +1589,22 @@ def _r18(seed: int) -> dict:
         if planted[a] and not planted[b]:
             a, b = b, a
         implications.append((a, b))
-    solutions = []
+    solutions, repairs = [], []
     for bits in product((0, 1), repeat=n):
-        if any(sum(bits[i] for i in ids) % 2 != parity for ids, parity in rows):
-            continue
         if any(sum(bits[i] for i in ids) != exact for ids, exact in cardinalities):
             continue
         if any(bits[a] and not bits[b] for a, b in implications):
             continue
-        solutions.append("".join(map(str, bits)))
+        failed = [i + 1 for i, (ids, parity) in enumerate(rows)
+                  if sum(bits[j] for j in ids) % 2 != parity]
+        text = "".join(map(str, bits))
+        if not failed:
+            solutions.append(text)
+        elif len(failed) == 1:
+            repairs.append((text, failed[0]))
     assert solutions
     prompt = (
-        "Fourteen independent binary variables x1..x14 must satisfy ALL "
+        "Sixteen independent binary variables x1..x16 must satisfy ALL "
         "fifteen XOR parity equations (XOR is sum modulo 2), all seven "
         "exact-cardinality clauses (number of 1-bits), and all five logical "
         "implications (A=>B means if A=1 then B MUST=1). Parity equations:\n"
@@ -1179,16 +1616,25 @@ def _r18(seed: int) -> dict:
                     for ids, target in cardinalities)
         + "\nImplications:\n"
         + "\n".join(f"x{a+1} => x{b+1}" for a, b in implications)
-        + "\nCount all satisfying 14-bit assignments (x1..x14 in order), "
+        + "\nCount all satisfying 16-bit assignments (x1..x16 in order), "
         "find their lexicographically first bit string and maximum number "
         "of 1s among all solutions. Answer fields count, first, max_ones."
     )
-    return _make(18, seed, "XOR-SAT with cardinalities and implications", prompt,
+    case = _make(18, seed, "XOR-SAT with cardinalities and implications", prompt,
                  {"count": len(solutions), "first": min(solutions),
                   "max_ones": max(bits.count("1") for bits in solutions)},
                  complexity={"binary_assignments": 1 << n, "xor_equations": len(rows),
                              "cardinalities": len(cardinalities),
                              "implications": len(implications)})
+    return _extend(case,
+        "For a separate fault audit, keep all cardinalities and implications "
+        "hard but require exactly ONE parity equation to disagree. Report "
+        "repair_count, repair_first (lexicographically earliest 16-bit "
+        "assignment), and fault_rows (sorted distinct 1-based indices of "
+        "the disagreeing equations over all qualifying assignments). "
+        "Use null for repair_first if no assignment qualifies.",
+        repair_count=len(repairs), repair_first=min(repairs)[0] if repairs else None,
+        fault_rows=sorted({row for _, row in repairs}))
 
 
 def _r19(seed: int) -> dict:
@@ -1208,14 +1654,10 @@ def _r19(seed: int) -> dict:
               for t in tasks}
     groupmask = sum(1 << tasks.index(t) for t in group)
 
-    @lru_cache(None)
-    def solve(mask: int, last: int) -> tuple[int, str]:
+    def choices(mask: int, last: int):
         position = mask.bit_count()
-        if position == 12:
-            return 1, ""
         if position == 6 and (mask & groupmask).bit_count() != 3:
-            return 0, ""
-        count, best = 0, None
+            return
         for i, name in enumerate(tasks):
             if mask >> i & 1 or prereq[name] & ~mask:
                 continue
@@ -1231,6 +1673,14 @@ def _r19(seed: int) -> dict:
                 other = anchor[0] if tasks[last] == anchor[1] else anchor[1]
                 if not mask & (1 << tasks.index(other)):
                     continue
+            yield i, name
+
+    @lru_cache(None)
+    def solve(mask: int, last: int) -> tuple[int, str]:
+        if mask.bit_count() == 12:
+            return 1, ""
+        count, best = 0, None
+        for i, name in choices(mask, last):
             amount, suffix = solve(mask | (1 << i), i)
             if amount:
                 count += amount
@@ -1240,6 +1690,28 @@ def _r19(seed: int) -> dict:
 
     count, first = solve(0, -1)
     assert count >= 1
+    preferred = "".join(rng.sample(tasks, len(tasks)))
+    later = [sum(1 << tasks.index(c) for c in preferred[preferred.index(name) + 1:])
+             for name in tasks]
+
+    @lru_cache(None)
+    def repair(mask: int, last: int) -> tuple[int, int, str]:
+        if mask.bit_count() == 12:
+            return 0, 1, ""
+        options = []
+        for i, name in choices(mask, last):
+            nextmask = mask | 1 << i
+            if not solve(nextmask, i)[0]:
+                continue
+            cost, amount, suffix = repair(nextmask, i)
+            options.append((cost + (mask & later[i]).bit_count(), amount, name + suffix))
+        if not options:
+            return 10 ** 6, 0, ""
+        low = min(cost for cost, _, _ in options)
+        return low, sum(n for cost, n, _ in options if cost == low), min(
+            text for cost, _, text in options if cost == low)
+
+    swaps, repair_count, repaired = repair(0, -1)
     prompt = (
         "Twelve distinct tasks A-L must be executed exactly once in a "
         "TOTAL ORDER. Precedence A<B requires A anywhere before B, including "
@@ -1255,11 +1727,18 @@ def _r19(seed: int) -> dict:
         + "\nCount every valid 12-letter order and find the alphabetically "
         "earliest complete order. Answer fields count and first."
     )
-    return _make(19, seed, "Linear extensions with anchored adjacency and quotas",
+    case = _make(19, seed, "Linear extensions with anchored adjacency and quotas",
                  prompt, {"count": count, "first": first},
                  complexity={"tasks": 12, "precedence": len(precedence),
                              "rivals": len(rivals), "dp_states": solve.cache_info().currsize,
                              "conditional_constraints": 5})
+    return _extend(case,
+        f"A proposed order is {preferred}. Repair it into a valid total order "
+        "using adjacent swaps, each costing 1. Minimize the number of swaps "
+        "(Kendall distance), then choose the alphabetically earliest repaired "
+        "order. Report swaps, repair_count (number of distinct minimum-distance "
+        "valid orders), and repaired_order.",
+        swaps=swaps, repair_count=repair_count, repaired_order=repaired)
 
 
 def _r20(seed: int) -> dict:
@@ -1294,6 +1773,28 @@ def _r20(seed: int) -> dict:
                 and cobra(mica(d, k3), nova(a, b)) == targets[3]):
             solutions.append(candidate)
     assert witness in solutions
+    def evaluate(a: int, b: int, c: int, d: int) -> tuple[int, ...]:
+        return (cobra(mica(a, k1), nova(b, c)),
+                mica(nova(c, k2), cobra(d, a)),
+                nova(cobra(a, c), mica(b, d)),
+                cobra(mica(d, k3), nova(a, b)),
+                cobra(nova(a, d), mica(c, b)),
+                mica(cobra(b, c), nova(d, a)))
+
+    audit_witness = tuple(rng.randrange(prime) for _ in range(4))
+    while audit_witness[0] == audit_witness[1]:
+        audit_witness = tuple(rng.randrange(prime) for _ in range(4))
+    audit_targets = list(evaluate(*audit_witness))
+    bad_row = rng.randrange(6)
+    audit_targets[bad_row] = (audit_targets[bad_row] + rng.randrange(1, prime)) % prime
+    audit = []
+    for candidate in product(range(prime), repeat=4):
+        if candidate[0] == candidate[1]:
+            continue
+        errors = [i + 1 for i, (actual, target) in enumerate(
+            zip(evaluate(*candidate), audit_targets)) if actual != target]
+        if len(errors) == 1:
+            audit.append((candidate, errors[0]))
     prompt = (
         "Solve four COUPLED nonlinear modular equations over residues 0..18. "
         "Every binary operator reduces its result mod 19: "
@@ -1312,10 +1813,25 @@ def _r20(seed: int) -> dict:
         "count and lexicographically smallest [x,y,z,w] integer array "
         "with fields count and first."
     )
-    return _make(20, seed, "Four nonlinear equations with checksum over finite rings",
+    case = _make(20, seed, "Four nonlinear equations with checksum over finite rings",
                  prompt, {"count": len(solutions), "first": list(min(solutions))},
                  complexity={"candidate_quadruples": prime ** 4,
                              "equations": 4, "auxiliary_constraints": 2})
+    return _extend(case,
+        "A separate audit uses the SAME operators and constants, but new "
+        "unknowns x,y,z,w in 0..18 with x!=y. Exactly ONE of the following "
+        "six reported equalities is false. No checksum applies to the audit.\n"
+        f"1. COBRA(MICA(x,{k1}),NOVA(y,z)) = {audit_targets[0]}\n"
+        f"2. MICA(NOVA(z,{k2}),COBRA(w,x)) = {audit_targets[1]}\n"
+        f"3. NOVA(COBRA(x,z),MICA(y,w)) = {audit_targets[2]}\n"
+        f"4. COBRA(MICA(w,{k3}),NOVA(x,y)) = {audit_targets[3]}\n"
+        f"5. COBRA(NOVA(x,w),MICA(z,y)) = {audit_targets[4]}\n"
+        f"6. MICA(COBRA(y,z),NOVA(w,x)) = {audit_targets[5]}\n"
+        "Report audit_count (ordered quadruples with exactly one false row), "
+        "audit_first (lexicographically earliest quadruple), and audit_rows "
+        "(sorted distinct possible false row numbers).",
+        audit_count=len(audit), audit_first=list(min(audit)[0]),
+        audit_rows=sorted({row for _, row in audit}))
 
 
 _BUILDERS = (_r01, _r02, _r03, _r04, _r05, _r06, _r07, _r08, _r09, _r10,

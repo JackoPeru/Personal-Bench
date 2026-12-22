@@ -173,7 +173,7 @@ def test_host_header_and_cli_binding_reject_remote_entry_points(tmp_path: Path) 
         for hostname in ("localhost", "127.0.0.1", "[::1]"):
             resp = client.get("/api/health", headers={"host": hostname})
             assert resp.status_code == 200, (hostname, resp.status_code)
-            assert resp.json()["dataset_version"] == "3.0"
+            assert resp.json()["dataset_version"] == "4.0"
     root = Path(__file__).resolve().parents[1]
     run = subprocess.run(
         [

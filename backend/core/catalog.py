@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "3.0"
+DATASET_VERSION = "4.0"
 MODULES = (
     ("reasoning", "R", 20),
     ("programming", "P", 20),
@@ -71,6 +71,8 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
         for test in batch:
             if test.get("category") != category:
                 raise ValueError(f"Incorrect category for {test['id']}")
+            if test.get("version") != DATASET_VERSION:
+                raise ValueError(f"{test['id']} does not belong to dataset {DATASET_VERSION}")
             if not isinstance(test.get("prompt"), str) or not test["prompt"].strip():
                 raise ValueError(f"Missing prompt for {test['id']}")
             if not callable(getattr(module, "grade", None)) or not callable(getattr(module, "reference", None)):

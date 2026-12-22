@@ -15,9 +15,7 @@ from backend.storage.db import Store
 async def test_calibrated_long_context_target_margin_blocks_unverified_context(tmp_path):
     store = Store(tmp_path / "data" / "private.sqlite3")
     try:
-        # L04 seed100 is 8,279 raw Qwen3.8 base tokens (independently
-        # verified from the official tokenizer.json), above its 8k target.
-        # An 8,500 context cannot fit its prompt plus output budget.
+        # The 10% margin alone takes the nominal 8k tier above 8,500.
         case = next(case for case in generate_catalog(100) if case["id"] == "L04")
         assert case["metadata"]["target_tokens"] == 8000
 

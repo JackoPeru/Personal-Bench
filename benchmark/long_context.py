@@ -55,7 +55,7 @@ _SIZES = (8000,) * 4 + (16000,) * 4 + (32000,) * 4 + (64000,) * 3
 # tokenizer-specific calibration; custom provider tokenizer identity is not
 # assumed and no tokenizer/network/GPU is required to generate a dossier.
 _CHARS_PER_QWEN38_TOKEN = (
-    2.3950, 2.4350, 2.4360, 2.4070, 2.3495,
+    2.5400, 2.4350, 2.4360, 2.4070, 2.3495,
     2.3500, 2.3540, 2.3550, 2.3250, 2.2980,
     2.3050, 2.3320, 2.2960, 2.3150, 2.2820,
 )
@@ -98,6 +98,7 @@ _PROOF_KINDS = frozenset({
     "RECORD_DOCKET", "DOCKET_SIGNER", "SIGNER_EVENT", "RECORD_EVENT",
 })
 _V3_PREFIX = "V3_"
+_V4_PREFIX = "V4_"
 
 _ANSWER_FIELDS = {
     "INSTALL": "rack", "RACK_SITE": "site", "SITE_TEAM": "support_team",
@@ -217,8 +218,8 @@ def _hard_evidence(
     # cross-authority checks; they are not themselves business base facts.
     # Keep them public without requiring a circular integrity proof of the
     # very rows that define the second proof system.
-    amendment_rows = [dict(row) for row in original if row["kind"].startswith(_V3_PREFIX)]
-    business_rows = [row for row in original if not row["kind"].startswith(_V3_PREFIX)]
+    amendment_rows = [dict(row) for row in original if row["kind"].startswith((_V3_PREFIX, _V4_PREFIX))]
+    business_rows = [row for row in original if not row["kind"].startswith((_V3_PREFIX, _V4_PREFIX))]
     for position, row in enumerate(business_rows):
         if row["kind"] not in _ANSWER_FIELDS:
             raise ValueError(f"Missing protected row type: {row['kind']}")
@@ -228,6 +229,8 @@ def _hard_evidence(
         modes = ("untrusted_signer", "rejected_record") if len(business_rows) <= 5 else (
             ("untrusted_signer",) if position % 2 == 0 else ("rejected_record",)
         )
+        if index in (2, 4) and position % 2:
+            modes = ()
         for failure in modes:
             group.append((_mutate_core(row, rng, used), False, failure))
         rng.shuffle(group)
@@ -304,7 +307,7 @@ def _verified_records(
     for row in facts:
         if row["kind"] in _PROOF_KINDS:
             continue
-        if row["kind"].startswith(_V3_PREFIX):
+        if row["kind"].startswith((_V3_PREFIX, _V4_PREFIX)):
             result.append(dict(row))
             continue
         rec = row.get("record")
@@ -791,9 +794,9 @@ def _v3_competing_rule_ledger(
     }
 
 
-def _v3_apply_rules(
+def _v3_authorized_rules(
     facts: list[dict[str, Any]], scope: str, cutoff: int,
-) -> list[dict[str, Any]]:
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """Pure domain amendment interpreter (never reads prompt/expected answer)."""
     def singles(kind: str, left: str, right: str) -> dict[Any, Any]:
         mapping: dict[Any, Any] = {}
@@ -827,13 +830,19 @@ def _v3_apply_rules(
         state.get(authority.get(files.get(row["rule"])), (0, ""))[1] == "active" and
         decision.get(row["rule"], (0, ""))[1] == "approve"
     ]
-    result = [
-        dict(row) for row in facts if not row["kind"].startswith(_V3_PREFIX)
-    ]
+    return target, sorted(patches, key=lambda row: (row["day"], row["rule"]))
+
+
+def _v3_apply_rules(
+    facts: list[dict[str, Any]], scope: str, cutoff: int,
+) -> list[dict[str, Any]]:
+    target, patches = _v3_authorized_rules(facts, scope, cutoff)
+    result = [dict(row) for row in facts
+              if not row["kind"].startswith((_V3_PREFIX, _V4_PREFIX))]
     core = {row["v3_row"]: row for row in result}
     if len(core) != len(result):
         raise ValueError("Duplicate v3 business row ID")
-    for amend in sorted(patches, key=lambda row: (row["day"], row["rule"])):
+    for amend in patches:
         row_id = target.get(amend["rule"])
         if row_id not in core or amend["field"] not in core[row_id]:
             raise ValueError("V3 rule refers to missing business field")
@@ -845,6 +854,286 @@ def _v3_apply_rules(
             raise ValueError("V3 replacement field type mismatch")
         core[row_id][amend["field"]] = value
     return result
+
+
+_V4_SELECTION = (
+    "prefer the highest coverage tier (gold > silver > bronze)",
+    "prefer the deepest remaining configuration stack",
+    "prefer the smallest applicable policy limit",
+    "prefer the highest controlling authority rank, then the latest report day",
+    "prefer a uniquely signed certificate over insufficient data",
+    "prefer the smallest absolute outstanding balance",
+    "prefer the fewest degraded services",
+    "prefer the shortest applicable response time",
+    "prefer the fewest changed custody links compared with the original archive",
+    "prefer the shortest terminal completion time",
+    "prefer the fewest ledger disagreements",
+    "prefer the most fully approved builds",
+    "prefer the most confirmed, connected transfers",
+    "prefer the highest controlling issuer priority, then the latest report day",
+    "prefer the lowest total cost of the winning eligible offer",
+)
+
+
+def _v4_rank(index: int, answer: Any, rows: list[dict[str, Any]],
+             original: list[dict[str, Any]], params: dict[str, Any]) -> tuple:
+    """Rank complete counterfactual business outcomes, including secondary keys."""
+    cutoff = params.get("cutoff")
+    if index == 1:
+        return ({"gold": 0, "silver": 1, "bronze": 2}[answer["tier"]],)
+    if index == 2:
+        depth = sum(1 if r["action"] == "set" else -1 for r in rows
+                    if r["kind"] == "CONFIG_EVENT" and r["service"] == params["service"]
+                    and r["day"] <= cutoff)
+        return (-depth,)
+    if index == 4:
+        ranks = {r["source"]: r["rank"] for r in rows if r["kind"] == "AUTHORITY"}
+        active = {r["source"] for r in rows if r["kind"] == "SOURCE_STATUS"
+                  and r["status"] == "active"}
+        reports = [r for r in rows if r["kind"] == "ASSERTION"
+                   and r["document"] == params["document"] and r["signed"] == "yes"
+                   and r["day"] <= cutoff and r["source"] in active]
+        rank, day = max((ranks[r["source"]], r["day"]) for r in reports)
+        return (-rank, -day)
+    if index == 5:
+        return (answer == "INSUFFICIENT_DATA",)
+    if index == 6:
+        return (abs(answer),)
+    if index == 7 or index == 11:
+        return (len(answer),)
+    if index == 9:
+        before = {r["v3_row"]: r for r in original}
+        fields = {"DEVICE_RACK": "rack", "RACK_FACILITY": "facility",
+                  "FACILITY_TERRITORY": "territory",
+                  "TERRITORY_CUSTODIAN": "custodian"}
+        return (sum(r[fields[r["kind"]]] != before[r["v3_row"]][fields[r["kind"]]]
+                    for r in rows if r["kind"] in fields),)
+    if index == 10:
+        return (int(answer[1:]),)
+    if index == 12:
+        return (-len(answer),)
+    if index == 13:
+        location = _only(rows, "PARCEL_ORIGIN", parcel=params["parcel"])["hub"]
+        arrivals = {r["leg"]: r for r in rows if r["kind"] == "ARRIVAL"}
+        count = 0
+        for move in sorted((r for r in rows if r["kind"] == "TRANSFER" and
+                            r["parcel"] == params["parcel"] and r["day"] <= cutoff and
+                            r["state"] == "posted"), key=lambda r: r["day"]):
+            arrival = arrivals.get(move["leg"])
+            if move["source"] == location and arrival and arrival["confirmed"] == "yes":
+                location, count = arrival["destination"], count + 1
+        return (-count,)
+    if index == 14:
+        ranks = {r["issuer"]: r["priority"] for r in rows if r["kind"] == "ISSUER_RANK"}
+        active = {r["issuer"] for r in rows if r["kind"] == "ISSUER_STATUS"
+                  and r["state"] == "active"}
+        rank, day = max((ranks[r["issuer"]], r["day"]) for r in rows
+                        if r["kind"] == "ATTESTATION" and r["unit"] == params["unit"]
+                        and r["day"] <= cutoff <= r["expiry"] and r["signed"] == "yes"
+                        and r["revoked"] == "no" and r["issuer"] in active)
+        return (-rank, -day)
+    if index == 15:
+        return (_only(rows, "OFFER", offer=answer)["base_price"] +
+                _only(rows, "HANDLING", offer=answer)["fee"],)
+    return (answer,)
+
+
+def _v4_replay(index: int, facts: list[dict[str, Any]], params: dict[str, Any]) -> Any:
+    """Replay each proposal on its own copy, then rank its business outcome."""
+    targets, rules = _v3_authorized_rules(facts, params["v3_scope"], params["v3_cutoff"])
+    rules_by_id = {r["rule"]: r for r in rules}
+    original = [dict(r) for r in facts if not r["kind"].startswith((_V3_PREFIX, _V4_PREFIX))]
+    clean_params = {k: v for k, v in params.items()
+                    if k not in ("proof_cutoff", "v3_scope", "v3_cutoff", "v4_scope")}
+    outcomes = []
+    results, traces = {}, {}
+    for plan in ("A", "B"):
+        state = [dict(r) for r in original]
+        by_row = {r["v3_row"]: r for r in state}
+        before = {r["v3_row"]: r for r in original}
+        steps: dict[int, list[dict[str, Any]]] = {}
+        for row in facts:
+            if row["kind"] == "V4_STEP" and row["scope"] == params["v4_scope"] and (
+                    row["plan"] == plan and row["state"] == "posted"):
+                steps.setdefault(row["step"], []).append(row)
+        trace = []
+        for step in sorted(steps):
+            chosen = None
+            for candidate in sorted(steps[step], key=lambda r: r["revision"], reverse=True):
+                if candidate["rule"] not in rules_by_id:
+                    continue
+                observed = by_row[candidate["guard_row"]][candidate["guard_field"]]
+                matches = observed == candidate["guard_value"]
+                if matches != (candidate["relation"] == "eq"):
+                    continue
+                rule = rules_by_id[candidate["rule"]]
+                row_id, field = targets[rule["rule"]], rule["field"]
+                value = rule["replacement"] if candidate["action"] == "apply" else before[row_id][field]
+                by_row[row_id][field] = value
+                chosen = [rule["rule"], candidate["action"]]
+                break
+            trace.append(chosen)
+        traces[plan] = trace
+        try:
+            if index == 2 and any(
+                (r["action"] == "set") == (r["config"] == "NONE")
+                for r in state if r["kind"] == "CONFIG_EVENT"
+            ):
+                raise ValueError("Invalid configuration event")
+            answer = _solve(index, state, clean_params)
+            rank = _v4_rank(index, answer, state, original, clean_params)
+        except (ValueError, KeyError, IndexError):
+            results[plan] = "INVALID"
+            continue
+        results[plan] = answer
+        outcomes.append((rank, plan, answer))
+    if not outcomes:
+        raise ValueError("No valid v4 proposal")
+    return {"plans": results, "traces": traces,
+            "winner": min(outcomes, key=lambda item: (item[0], item[1]))[1]}
+
+
+def _v4_competing_plans(
+    index: int, instruction: str, facts: list[dict[str, Any]],
+    params: dict[str, Any], rng: random.Random,
+) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
+    targets, rules = _v3_authorized_rules(facts, params["v3_scope"], params["v3_cutoff"])
+    valid_ids = {r["rule"] for r in rules}
+    rejected = [r for r in facts if r["kind"] == "V3_RULE" and
+                r["scope"] == params["v3_scope"] and r["rule"] not in valid_ids]
+    original = [dict(r) for r in facts if not r["kind"].startswith(_V3_PREFIX)]
+    before = {r["v3_row"]: r for r in original}
+    scope = _id(rng, "REPLAY")
+    plans = ["A", "B"]
+    rng.shuffle(plans)
+    rollback_plan = plans[0]
+    steps = []
+    previous_order = None
+    for plan in plans:
+        ordered = rng.sample(rules, len(rules))
+        if ordered == previous_order:
+            ordered[0], ordered[1] = ordered[1], ordered[0]
+        previous_order = ordered
+        state = {key: dict(row) for key, row in before.items()}
+        for position, rule in enumerate(ordered, 1):
+            previous = ordered[position - 2] if position > 1 else ordered[-1]
+            guard_id, guard_field = targets[previous["rule"]], previous["field"]
+            if guard_id == targets[rule["rule"]]:
+                other = next(r for r in original if r["v3_row"] != guard_id)
+                guard_id = other["v3_row"]
+                guard_field = next(k for k in other if k not in ("kind", "v3_row"))
+            value = state[guard_id][guard_field]
+            relation = rng.choice(("eq", "ne"))
+            if relation == "ne":
+                prior = before[guard_id][guard_field]
+                if prior != value:
+                    value = prior
+                elif isinstance(value, int):
+                    value += 1
+                else:
+                    value = _v3_alternative_value(guard_field, value, rng)
+            common = dict(scope=scope, plan=plan, step=position,
+                          guard_row=guard_id, guard_field=guard_field, guard_value=value)
+            revision = rng.choice((1, 2))
+            steps.extend((
+                _r("V4_STEP", **common, revision=revision, state="posted", relation=relation,
+                   rule=rule["rule"], action="apply"),
+                _r("V4_STEP", **common, revision=3-revision, state="posted",
+                   relation="ne" if relation == "eq" else "eq",
+                   rule=previous["rule"], action="apply"),
+            ))
+            state[targets[rule["rule"]]][rule["field"]] = rule["replacement"]
+        # Contested last step also cites rejected or future proposals. Their
+        # higher revision matters only if the independent V3 audit is skipped.
+        for revision, decoy in enumerate(rng.sample(rejected, len(rejected)), 3):
+            steps.append(_r("V4_STEP", **common, revision=revision, state="posted",
+                            relation=relation, rule=decoy["rule"], action="apply"))
+        restore = []
+        if plan == rollback_plan:
+            # A competing proposal rolls back a subset of the amendments.
+            # Choose a meaningful, valid counterfactual when one exists.
+            candidates = []
+            clean = {k: v for k, v in params.items()
+                     if k not in ("v3_scope", "v3_cutoff")}
+            full = _solve(index, list(state.values()), clean)
+            for mask in range(1, 1 << len(ordered)):
+                trial = {key: dict(row) for key, row in state.items()}
+                restore = [r for j, r in enumerate(ordered) if mask & (1 << j)]
+                for r in restore:
+                    row_id, field = targets[r["rule"]], r["field"]
+                    trial[row_id][field] = before[row_id][field]
+                try:
+                    if index == 2 and any(
+                        (r["action"] == "set") == (r["config"] == "NONE")
+                        for r in trial.values() if r["kind"] == "CONFIG_EVENT"
+                    ):
+                        continue
+                    result = _solve(index, list(trial.values()), clean)
+                    if result != full:
+                        candidates.append(restore)
+                except (ValueError, KeyError, IndexError):
+                    pass
+            restore = rng.choice(candidates) if candidates else []
+            # Binary outcomes may agree across plans.
+            if index in (4, 14) and rng.randrange(2):
+                restore = []
+            for position, rule in enumerate(restore, len(ordered) + 1):
+                row_id, field = targets[rule["rule"]], rule["field"]
+                guard_rule = next((r for r in ordered if targets[r["rule"]] != row_id), None)
+                if guard_rule:
+                    guard_id, guard_field = targets[guard_rule["rule"]], guard_rule["field"]
+                else:
+                    other = next(r for r in original if r["v3_row"] != row_id)
+                    guard_id = other["v3_row"]
+                    guard_field = next(k for k in other if k not in ("kind", "v3_row"))
+                common = dict(scope=scope, plan=plan, step=position, guard_row=guard_id,
+                              guard_field=guard_field, guard_value=state[guard_id][guard_field])
+                revision = rng.choice((1, 2))
+                steps.extend((
+                    _r("V4_STEP", **common, revision=revision, state="posted", relation="eq",
+                       rule=rule["rule"], action="restore"),
+                    _r("V4_STEP", **common, revision=3-revision, state="posted", relation="ne",
+                       rule=rule["rule"], action="apply"),
+                ))
+                state[row_id][field] = before[row_id][field]
+        if rng.randrange(2):
+            guard = rng.choice(ordered)
+            row_id, field = targets[guard["rule"]], guard["field"]
+            steps.append(_r(
+                "V4_STEP", scope=scope, plan=plan, step=len(ordered) + len(restore) + 1,
+                guard_row=row_id, guard_field=field, guard_value=state[row_id][field],
+                revision=1, state="posted", relation="ne", rule=guard["rule"], action="apply",
+            ))
+        steps.append(_r("V4_STEP", **common, revision=99, state="draft", relation="eq",
+                        rule=rule["rule"], action="restore"))
+    question = instruction + (
+        f" V4 COUNTERFACTUAL REPLAY (scope {scope}): V3 rules are proposals only. "
+        "First authenticate them using the V3 rules above. For each plan A and B, "
+        "start from a separate copy of the original authenticated business records. "
+        "Process its V4_STEP rows in ascending step order. At each step consider "
+        "only posted rows in this scope and plan that reference an authenticated "
+        "V3_RULE. Read guard_row and guard_field from the CURRENT plan copy. "
+        "relation=eq requires equality with guard_value, ne requires inequality. "
+        "Apply only the matching candidate of greatest revision at that step. "
+        "action=apply writes the referenced V3_RULE replacement to its "
+        "V3_RULE_TARGET business field. action=restore writes that field's "
+        "ORIGINAL pre-plan value. Later steps observe earlier writes. "
+        "Solve the original business question separately on each final plan "
+        "copy. Discard invalid business states, including set with config=NONE "
+        "or rollback with a non-NONE config, and broken required joins. "
+        "For each plan also return a trace with one entry per distinct posted "
+        "step in ascending numeric step order. An entry is [rule_id,action] "
+        "for the chosen candidate, or null if no authenticated candidate "
+        "matches. Keep the trace even when the final business state is invalid. "
+        f"Among valid plans, {_V4_SELECTION[index - 1]}. "
+        "If tied, choose A before B. Return BOTH business answers and the "
+        'winning plan name as {"answer":{"plans":{"A":value,"B":value},'
+        '"traces":{"A":[entry],"B":[entry]},"winner":"A or B"}}. '
+        'Each value uses the original response shape. '
+        'Use the string "INVALID" for an invalid plan. Do not mix plan copies.'
+    )
+    rng.shuffle(steps)
+    return question, facts + steps, {**params, "v4_scope": scope}
 
 
 def _make_task(index: int, rng: random.Random) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
@@ -1322,6 +1611,8 @@ def _solve(index: int, facts: list[dict[str, Any]], params: dict[str, Any]) -> A
     """Solve from the structured oracle, without reading prompt or answer text."""
     if "proof_cutoff" in params:
         facts = _verified_records(facts, params["proof_cutoff"])
+    if "v4_scope" in params:
+        return _v4_replay(index, facts, params)
     if "v3_scope" in params:
         facts = _v3_apply_rules(facts, params["v3_scope"], params["v3_cutoff"])
     if index == 1:
@@ -1702,6 +1993,10 @@ def generate(seed: int) -> list[dict[str, Any]]:
         instruction, canonical, params = _v3_competing_rule_ledger(
             index, instruction, canonical, params, v3_rng
         )
+        replay_rng = random.Random(f"NOEMA:L{index:02d}:seed:{seed}:replay-v4")
+        instruction, canonical, params = _v4_competing_plans(
+            index, instruction, canonical, params, replay_rng
+        )
         # The expected answer is derived solely from the structured domain
         # facts plus trusted time-dependent rule rows, before rendering.
         original_answer = _solve(index, canonical, params)
@@ -1737,7 +2032,7 @@ def generate(seed: int) -> list[dict[str, Any]]:
             "title": _TITLES[index - 1],
             "category": "long_context",
             "difficulty": "expert",
-            "version": "3.0",
+            "version": "4.0",
             "seed": seed,
             "prompt": prompt,
             "max_tokens": 256,
@@ -1749,7 +2044,7 @@ def generate(seed: int) -> list[dict[str, Any]]:
                 "document_chars": len(prompt),
                 "archive_entries": entries,
                 "reasoning_pattern": (
-                    "cross-authority amendment/revocation + independent "
+                    "counterfactual replay + cross-authority amendment/revocation + independent "
                     "two-chain source provenance + " + _PATTERNS[index - 1]
                 ),
                 "response_format": "json_answer",
@@ -1767,11 +2062,24 @@ def reference(case: dict[str, Any]) -> str:
     return json.dumps({"answer": expected}, sort_keys=True, ensure_ascii=False)
 
 
+def _same_json(actual: Any, expected: Any) -> bool:
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            _same_json(actual[k], v) for k, v in expected.items())
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            _same_json(a, e) for a, e in zip(actual, expected))
+    return actual == expected
+
+
 def _score_answer(actual: Any, expected: Any) -> float:
-    if type(actual) is type(expected) and actual == expected:
+    if _same_json(actual, expected):
         return 1.0
     if isinstance(expected, list) and isinstance(actual, list):
-        if not expected or len(actual) != len(set(map(str, actual))):
+        if (not expected or any(type(x) is not str for x in actual) or
+                len(actual) != len(set(actual))):
             return 0.0
         matched = len({str(x) for x in actual} & {str(x) for x in expected})
         precision = matched / len(actual) if actual else 0.0
@@ -1780,9 +2088,19 @@ def _score_answer(actual: Any, expected: Any) -> float:
         # the same elements in a different order must not earn full credit.
         return (round(0.8 * 2 * precision * recall / (precision + recall), 4)
                 if matched else 0.0)
+    if isinstance(expected, dict) and set(expected) == {"plans", "traces", "winner"}:
+        if (not isinstance(actual, dict) or set(actual) != set(expected) or
+                any(not isinstance(actual[k], dict) or set(actual[k]) != {"A", "B"}
+                    for k in ("plans", "traces"))):
+            return 0.0
+        return round(0.2 * (
+            sum(_same_json(actual["plans"][k], expected["plans"][k]) for k in ("A", "B")) +
+            sum(_same_json(actual["traces"][k], expected["traces"][k]) for k in ("A", "B")) +
+            _same_json(actual["winner"], expected["winner"])
+        ), 4)
     if isinstance(expected, dict) and isinstance(actual, dict):
         correct = sum(
-            k in actual and type(actual[k]) is type(value) and actual[k] == value
+            k in actual and _same_json(actual[k], value)
             for k, value in expected.items()
         )
         return round(correct / max(len(expected), len(actual)), 4)
@@ -1804,12 +2122,17 @@ def grade(case: dict[str, Any], response: str) -> dict[str, Any]:
             "details": "Response must be text.",
         }
     candidate = response.strip()
-    if candidate.startswith(chr(96) * 3) and candidate.endswith(chr(96) * 3):
-        pieces = candidate.split("\n")
-        if len(pieces) >= 3:
-            candidate = "\n".join(pieces[1:-1]).strip()
+    def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate JSON key")
+        return result
+
+    def reject_constant(value: str) -> Any:
+        raise ValueError(f"Invalid JSON constant: {value}")
+
     try:
-        parsed = json.loads(candidate)
+        parsed = json.loads(candidate, object_pairs_hook=unique_keys, parse_constant=reject_constant)
     except (json.JSONDecodeError, ValueError):
         return {
             "score": 0.0, "status": "invalid",

@@ -55,7 +55,7 @@ def test_raw_official_qwen38_counts_within_ten_percent_of_nominal_tier(seed: int
     assert len(cases) == 15
     for case in cases:
         public = public_case(case)
-        assert public["version"] == "3.0"
+        assert public["version"] == "4.0"
         nominal = public["metadata"]["target_tokens"]
         actual = len(tokenizer.encode(
             public["prompt"], add_special_tokens=False,
@@ -71,7 +71,7 @@ def test_calibrated_dossiers_have_complete_independent_public_oracles(seed: int)
     cases = long_context.generate(seed)
     for case in cases:
         public = public_case(case)
-        assert public["version"] == "3.0"
+        assert public["version"] == "4.0"
         assert public["metadata"]["document_chars"] == len(public["prompt"])
         assert public["metadata"]["target_tokens"] in (8000, 16000, 32000, 64000)
         assert public["metadata"]["archive_entries"] >= 12
@@ -93,4 +93,4 @@ def test_static_calibration_does_not_change_seed_determinism(seed: int):
     first = [public_case(c) for c in long_context.generate(seed)]
     second = [public_case(c) for c in long_context.generate(seed)]
     assert first == second
-    assert all(c["version"] == "3.0" for c in first)
+    assert all(c["version"] == "4.0" for c in first)

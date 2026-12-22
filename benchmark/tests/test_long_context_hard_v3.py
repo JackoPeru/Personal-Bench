@@ -1,4 +1,4 @@
-"""NOEMA L01–L15 v3.0: independent PUBLIC-ONLY expert dossier checks.
+"""NOEMA L01–L15 v4.0: independent PUBLIC-ONLY expert dossier checks.
 
 This module deliberately never calls or imports the private _solve,
 _verified_records, _v3_apply_rules, _facts or _params when constructing an
@@ -105,7 +105,7 @@ def authenticated_business_rows(prompt: str) -> tuple[list[dict[str, str]], int]
     record_events = temporal_index(raw, "RECORD_EVENT", "record", cutoff)
     eligible = []
     for item in raw:
-        if item["kind"] in PROVENANCE_KINDS or item["kind"].startswith("V3_"):
+        if item["kind"] in PROVENANCE_KINDS or item["kind"].startswith(("V3_", "V4_")):
             continue
         identity = item.get("record")
         signer = signer_for_document.get(document_for_record.get(identity))
@@ -409,6 +409,123 @@ def public_business_answer(index: int, question: str,
     raise AssertionError("Unknown L case")
 
 
+def independent_rank(index, answer, rows, original, question):
+    """Public selection criteria, independently evaluated from archive strings."""
+    if index == 1:
+        return (("gold", "silver", "bronze").index(answer["tier"]),)
+    if index == 2:
+        cutoff = int(capture(r"end of day (\d+)", question))
+        service = capture(r"For service (SERVICE\d+)", question)
+        depth = sum(1 if r["action"] == "set" else -1
+                    for r in matching(rows, "CONFIG_EVENT", service=service)
+                    if int(r["day"]) <= cutoff)
+        return (-depth,)
+    if index in (4, 14):
+        if index == 4:
+            doc = capture(r"document (DOC\d+)", question)
+            cutoff = int(capture(r"at day (\d+)", question))
+            ranks = {r["source"]: int(r["rank"]) for r in matching(rows, "AUTHORITY")}
+            active = {r["source"] for r in matching(rows, "SOURCE_STATUS")
+                      if r["status"] == "active"}
+            options = [(ranks[r["source"]], int(r["day"]))
+                       for r in matching(rows, "ASSERTION", document=doc)
+                       if r["signed"] == "yes" and r["source"] in active
+                       and int(r["day"]) <= cutoff]
+        else:
+            unit = capture(r"For unit (UNIT\d+)", question)
+            cutoff = int(capture(r"as of day (\d+)", question))
+            ranks = {r["issuer"]: int(r["priority"]) for r in matching(rows, "ISSUER_RANK")}
+            active = {r["issuer"] for r in matching(rows, "ISSUER_STATUS")
+                      if r["state"] == "active"}
+            options = [(ranks[r["issuer"]], int(r["day"]))
+                       for r in matching(rows, "ATTESTATION", unit=unit)
+                       if r["issuer"] in active and r["signed"] == "yes" and
+                       r["revoked"] == "no" and int(r["day"]) <= cutoff <= int(r["expiry"])]
+        return tuple(-n for n in max(options))
+    if index == 5:
+        return (int(answer == "INSUFFICIENT_DATA"),)
+    if index == 6:
+        return (abs(answer),)
+    if index in (7, 11):
+        return (len(answer),)
+    if index == 9:
+        fields = {"DEVICE_RACK": "rack", "RACK_FACILITY": "facility",
+                  "FACILITY_TERRITORY": "territory",
+                  "TERRITORY_CUSTODIAN": "custodian"}
+        old = {r["v3_row"]: r for r in original}
+        return (sum(r[fields[r["kind"]]] != old[r["v3_row"]][fields[r["kind"]]]
+                    for r in rows if r["kind"] in fields),)
+    if index == 10:
+        return (int(answer[1:]),)
+    if index == 12:
+        return (-len(answer),)
+    if index == 13:
+        parcel = capture(r"parcel (PARCEL\d+)", question)
+        cutoff = int(capture(r"end of day (\d+)", question))
+        place = exactly_one(rows, "PARCEL_ORIGIN", parcel=parcel)["hub"]
+        arrivals = {r["leg"]: r for r in matching(rows, "ARRIVAL")}
+        count = 0
+        for move in sorted(matching(rows, "TRANSFER", parcel=parcel), key=lambda r: int(r["day"])):
+            arrival = arrivals.get(move["leg"])
+            if (move["state"] == "posted" and int(move["day"]) <= cutoff and
+                    move["source"] == place and arrival and arrival["confirmed"] == "yes"):
+                place = arrival["destination"]
+                count += 1
+        return (-count,)
+    if index == 15:
+        return (int(exactly_one(rows, "OFFER", offer=answer)["base_price"]) +
+                int(exactly_one(rows, "HANDLING", offer=answer)["fee"]),)
+    return (answer,)
+
+
+def independent_replay(prompt, business, applied, index, *, static=False, reverse=False):
+    raw = archive_rows(prompt)
+    scope = capture(r"V4 COUNTERFACTUAL REPLAY \(scope (REPLAY\d+)\)", prompt)
+    rules = {r["rule"]: r for r in matching(raw, "V3_RULE") if r["rule"] in applied}
+    targets = {r["rule"]: r["v3_row"] for r in matching(raw, "V3_RULE_TARGET")}
+    original = {r["v3_row"]: r for r in business}
+    results, traces, rankings = {}, {}, []
+    for plan in ("A", "B"):
+        state = {k: dict(v) for k, v in original.items()}
+        grouped = {}
+        for step in matching(raw, "V4_STEP", scope=scope, plan=plan, state="posted"):
+            grouped.setdefault(int(step["step"]), []).append(step)
+        chosen = {}
+        for step in sorted(grouped, reverse=reverse):
+            chosen[step] = None
+            for entry in sorted(grouped[step], key=lambda r: int(r["revision"]), reverse=True):
+                if entry["rule"] not in rules:
+                    continue
+                source = original if static else state
+                equal = source[entry["guard_row"]][entry["guard_field"]] == entry["guard_value"]
+                if equal != (entry["relation"] == "eq"):
+                    continue
+                rule = rules[entry["rule"]]
+                target, field = targets[entry["rule"]], rule["field"]
+                state[target][field] = (rule["replacement"] if entry["action"] == "apply"
+                                        else original[target][field])
+                chosen[step] = [entry["rule"], entry["action"]]
+                break
+        traces[plan] = [chosen[step] for step in sorted(chosen)]
+        rows = list(state.values())
+        try:
+            if index == 2 and any(
+                (r["action"] == "set") == (r["config"] == "NONE")
+                for r in matching(rows, "CONFIG_EVENT")
+            ):
+                raise ValueError("Invalid configuration event")
+            answer = public_business_answer(index, question_text(prompt), rows)
+            rank = independent_rank(index, answer, rows, business, question_text(prompt))
+        except (ValueError, KeyError, IndexError, AssertionError):
+            results[plan] = "INVALID"
+            continue
+        results[plan] = answer
+        rankings.append((rank, plan))
+    if not rankings:
+        raise ValueError("No valid plan")
+    return {"plans": results, "traces": traces, "winner": min(rankings)[1]}
+
+
 def independent_answer(
     prompt: str, *, omit_rule: str = "",
     ignore_authority: bool = False,
@@ -419,7 +536,7 @@ def independent_answer(
     business, _ = authenticated_business_rows(prompt)
     applied = []
     if apply_v3:
-        business, applied = independent_amendments(
+        amended, applied = independent_amendments(
             prompt, business,
             ignore_authority=ignore_authority,
             ignore_review=ignore_review,
@@ -427,6 +544,10 @@ def independent_answer(
             exclude_rule=omit_rule,
         )
     index = int(capture(r"NOEMA synthetic archive L(\d+)", prompt))
+    if apply_v3 and "V4 COUNTERFACTUAL REPLAY" in prompt:
+        return independent_replay(prompt, business, applied, index), applied
+    if apply_v3:
+        business = amended
     return public_business_answer(index, question_text(prompt), business), applied
 
 
@@ -449,13 +570,14 @@ def test_all_fifteen_expert_answers_derive_from_public_evidence(seed: int):
     for index, case in enumerate(cases):
         publicly_visible = public_case(case)
         prompt = publicly_visible["prompt"]
-        assert publicly_visible["version"] == "3.0"
+        assert publicly_visible["version"] == "4.0"
         assert publicly_visible["difficulty"] == "expert"
         assert publicly_visible["metadata"]["target_tokens"] == TIERS[index]
         assert publicly_visible["metadata"]["document_chars"] == len(prompt)
         assert all(not name.startswith("_") for name in publicly_visible)
         assert "_facts" not in prompt and "_params" not in prompt
-        assert "INTEGRITY RULE" in prompt and "V3 RULE DISPUTE" in prompt
+        assert all(marker in prompt for marker in
+                   ("INTEGRITY RULE", "V3 RULE DISPUTE", "V4 COUNTERFACTUAL REPLAY"))
         assert not any(marker in prompt for marker in (
             "_solve(", "EXPECTED_ANSWER=", "ORACLE_ANSWER=", "ANSWER_IS:",
         ))
@@ -471,28 +593,41 @@ def test_all_fifteen_expert_answers_derive_from_public_evidence(seed: int):
         assert lc.grade(case, json.dumps({"answer": independently_derived}))["score"] == 1.0
         assert lc.grade(case, "invalid JSON")["status"] == "invalid"
         original_without_amendments, _ = independent_answer(prompt, apply_v3=False)
-        assert original_without_amendments != independently_derived, (
+        assert any(answer != original_without_amendments
+                   for answer in independently_derived["plans"].values()), (
             seed, case["id"], "Amendments did not affect actual answer"
         )
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-def test_every_active_amendment_is_causally_necessary(seed: int):
-    """Delete one approved amendment; the final answer MUST change."""
+def test_approved_amendments_affect_counterfactual_results(seed: int):
+    """Every approved amendment changes the full-application business result."""
     for case in lc.generate(seed):
         prompt = case["prompt"]
         expected, amendments = independent_answer(prompt)
+        index = int(case["id"][1:])
+        original, _ = authenticated_business_rows(prompt)
+        full_rows, _ = independent_amendments(prompt, original)
+        full_answer = public_business_answer(index, question_text(prompt), full_rows)
+        affected = 0
         for rule in amendments:
+            reduced, _ = independent_amendments(prompt, original, exclude_rule=rule)
+            try:
+                reduced_answer = public_business_answer(index, question_text(prompt), reduced)
+            except (AssertionError, ValueError, KeyError, IndexError):
+                pass
+            else:
+                assert reduced_answer != full_answer, (seed, case["id"], rule)
             try:
                 without, _ = independent_answer(prompt, omit_rule=rule)
             except (AssertionError, ValueError, KeyError, IndexError):
                 # Some legitimate dependent joins become unresolvable when a
                 # required amendment is withheld. That is a stronger causal
                 # failure, not an equal answer.
+                affected += 1
                 continue
-            assert without != expected, (
-                seed, case["id"], "Redundant or planted-answer rule", rule,
-            )
+            affected += without != expected
+        assert affected > 0, (seed, case["id"], "No amendment affected either plan")
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -541,7 +676,10 @@ def test_public_seed_reproducibility_and_graded_response_shape(seed: int):
     )
     for case, expected_type in zip(first, expected_types):
         result, _ = independent_answer(case["prompt"])
-        assert type(result) is expected_type
+        assert set(result["plans"]) == {"A", "B"} and result["winner"] in ("A", "B")
+        assert all(type(v) is expected_type or v == "INVALID"
+                   for v in result["plans"].values())
+        assert result["traces"]["A"] != result["traces"]["B"]
         assert lc.grade(case, lc.reference(case))["score"] == 1
         assert lc.grade(case, '{"answer": "unrelated"}')["score"] < 1
         assert lc.grade(case, json.dumps({
@@ -598,4 +736,108 @@ def test_naive_authority_and_temporal_ablation_have_measurable_failures():
     assert examined == len(SEEDS) * 15
     assert all(guesses[mode] < examined for mode in
                ("ignore_authority", "ignore_review", "ignore_future")), guesses
+
+
+def test_v4_replay_requires_current_state_and_step_order():
+    failures = Counter()
+    winners = Counter()
+    agreements = Counter()
+    for seed in SEEDS:
+        for case in lc.generate(seed):
+            prompt = case["prompt"]
+            original, applied = authenticated_business_rows(prompt)[0], None
+            _, applied = independent_amendments(prompt, original)
+            index = int(case["id"][1:])
+            expected = json.loads(lc.reference(case))["answer"]
+            winners[(index, expected["winner"])] += 1
+            for mode in ("static", "reverse"):
+                try:
+                    guess = independent_replay(prompt, original, applied, index, **{mode: True})
+                except (KeyError, ValueError, AssertionError, IndexError):
+                    guess = None
+                # The business outcomes must depend on current state and order
+                # even if traces are omitted from this comparison.
+                failures[mode] += (guess is None or guess["plans"] != expected["plans"] or
+                                   guess["winner"] != expected["winner"])
+    assert failures["static"] >= 40 and failures["reverse"] >= 40, failures
+    for seed in range(101):
+        for case in lc.generate(seed):
+            result = json.loads(lc.reference(case))["answer"]
+            index = int(case["id"][1:])
+            winners[(index, result["winner"])] += 1
+            agreements[(index, result["plans"]["A"] == result["plans"]["B"])] += 1
+            assert result["traces"]["A"] != result["traces"]["B"]
+        if (all(winners[(i, "A")] and winners[(i, "B")] for i in range(1, 16)) and
+                all(agreements[(i, same)] for i in (4, 14) for same in (False, True))):
+            break
+    assert all(winners[(i, "A")] and winners[(i, "B")] for i in range(1, 16)), winners
+    assert all(agreements[(i, same)] for i in (4, 14) for same in (False, True)), agreements
+
+
+def test_trace_scoring_rejects_copied_branches():
+    cases = lc.generate(42)
+    for index in (7, 11, 12):
+        case = cases[index - 1]
+        result = json.loads(lc.reference(case))["answer"]
+        assert result["plans"]["A"] != result["plans"]["B"]
+        for plan in ("A", "B"):
+            copied = {"plans": dict.fromkeys(("A", "B"), result["plans"][plan]),
+                      "traces": dict.fromkeys(("A", "B"), result["traces"][plan]),
+                      "winner": result["winner"]}
+            assert lc.grade(case, json.dumps({"answer": copied}))["score"] <= 0.6
+
+    case = cases[0]
+    result = json.loads(lc.reference(case))["answer"]
+    assert lc.grade(case, json.dumps({"answer": {**result, "traces": {"A": [], "B": []}}}))["score"] == 0.6
+    wrong_plans = {"A": "wrong", "B": "wrong"}
+    assert lc.grade(case, json.dumps({"answer": {**result, "plans": wrong_plans}}))["score"] == 0.6
+    without_traces = {k: v for k, v in result.items() if k != "traces"}
+    assert lc.grade(case, json.dumps({"answer": without_traces}))["score"] == 0
+
+
+def test_invalid_plan_keeps_trace_and_unmatched_step_is_null():
+    # Extend a public L02 case with an invalid final configuration. The same
+    # rows are added to its structured input for the production oracle.
+    case = lc.generate(42)[1]
+    prompt = case["prompt"]
+    raw = archive_rows(prompt)
+    _, applied = independent_answer(prompt)
+    scope = capture(r"V4 COUNTERFACTUAL REPLAY \(scope (REPLAY\d+)\)", prompt)
+    rules = {r["field"]: r["rule"] for r in matching(raw, "V3_RULE")
+             if r["rule"] in applied}
+    targets = {r["rule"]: r["v3_row"] for r in matching(raw, "V3_RULE_TARGET")}
+    action, config = rules["action"], rules["config"]
+    common = {"kind": "V4_STEP", "scope": scope, "plan": "A", "state": "posted",
+              "guard_row": targets[action], "guard_field": "action", "revision": 1}
+    extra = [
+        {**common, "step": 100, "guard_value": "__absent__", "relation": "ne",
+         "rule": action, "action": "restore"},
+        {**common, "step": 101, "guard_value": "__absent__", "relation": "ne",
+         "rule": config, "action": "apply"},
+        {**common, "step": 102, "guard_value": "__absent__", "relation": "eq",
+         "rule": config, "action": "apply"},
+    ]
+    lines = ["Entry %05d | V4_STEP | %s\n" % (99990+i, " | ".join(
+        f"{k}={v}" for k, v in row.items() if k != "kind"
+    )) for i, row in enumerate(extra)]
+    extended = {**case, "prompt": prompt.replace("END ARCHIVE\n", "".join(lines) + "END ARCHIVE\n"),
+                "_facts": [*case["_facts"], *extra]}
+    independently_solved, _ = independent_answer(extended["prompt"])
+    assert independently_solved["plans"]["A"] == "INVALID"
+    assert independently_solved["traces"]["A"][-3:] == [[action, "restore"], [config, "apply"], None]
+    assert json.loads(lc.reference(extended))["answer"] == independently_solved
+    assert lc.grade(extended, json.dumps({"answer": independently_solved}))["score"] == 1
+
+
+def test_strict_json_and_nested_numeric_types():
+    case = lc.generate(42)[0]
+    answer = json.loads(lc.reference(case))["answer"]
+    answer["plans"]["A"]["tier"] = True
+    response = json.dumps({"answer": answer})
+    assert lc.grade(case, response)["score"] < 1
+    assert lc.grade(case, '{"answer":1,"answer":1}')["status"] == "invalid"
+    assert lc.grade(case, '{"answer":NaN}')["status"] == "invalid"
+    assert lc.grade(case, "```json\n{}\n```")["status"] == "invalid"
+    assert lc._score_answer({"plans": {"A": 1.0, "B": 2}, "winner": "A"},
+                            {"plans": {"A": 1, "B": 2}, "winner": "A"}) < 1
 

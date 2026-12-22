@@ -27,14 +27,14 @@ def _correct(case: dict) -> dict:
 
 
 class ReasoningSchemaTests(unittest.TestCase):
-    def test_all_references_score_one_and_version_3_0(self):
+    def test_all_references_score_one_and_version_4_0(self):
         for seed in SEEDS:
             cases = _cached_cases(seed)
             self.assertEqual([case["id"] for case in cases],
                              [f"R{number:02d}" for number in range(1, 21)])
             for case in cases:
                 with self.subTest(seed=seed, task=case["id"]):
-                    self.assertEqual(case["version"], "3.0")
+                    self.assertEqual(case["version"], "4.0")
                     self.assertIn('Return only valid JSON with the key "answer"',
                                   case["prompt"])
                     correct = reasoning.reference(case)
@@ -95,9 +95,7 @@ class ReasoningSchemaTests(unittest.TestCase):
                     empty = reasoning.grade(case, '{"answer":{}}')
                     self.assertEqual((empty["status"], empty["score"]),
                                      ("graded", 0.0))
-        # v3 can increase the number of compositional multi-field answers;
-        # require broad coverage rather than pinning the v1.3 count of 16.
-        self.assertGreaterEqual(tested, len(SEEDS) * 16)
+        self.assertEqual(tested, len(SEEDS) * 20)
 
     def test_duplicate_json_keys_are_invalid_at_any_depth(self):
         for seed in SEEDS:
@@ -161,11 +159,13 @@ class ReasoningSchemaTests(unittest.TestCase):
             elif isinstance(expected, dict):
                 for key, value in expected.items():
                     if type(value) is int:
-                        altered = {**expected, key: True}
-                        result = reasoning.grade(
-                            case, json.dumps({"answer": altered}))
-                        self.assertEqual(result["status"], "graded")
-                        self.assertLess(result["score"], 1.0)
+                        integer_tasks += 1
+                        for wrong_type in (True, float(value)):
+                            altered = {**expected, key: wrong_type}
+                            result = reasoning.grade(
+                                case, json.dumps({"answer": altered}))
+                            self.assertEqual(result["status"], "graded")
+                            self.assertLess(result["score"], 1.0)
         self.assertGreater(integer_tasks, 0)
 
         # Prime handles the catalog's size/depth preflight. Direct grading
