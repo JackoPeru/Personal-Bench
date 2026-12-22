@@ -60,6 +60,7 @@ class RunInput(BaseModel):
     max_tokens: int | None = Field(default=None, ge=1, le=65536)
     timeout: float | None = Field(default=None, ge=1, le=3600)
     timeout_multiplier: float = Field(default=1.0, ge=1, le=20)
+    auto_compact: bool = Field(default=True, strict=True)
     reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
     enable_thinking: bool | None = None
     top_p: float | None = Field(default=None, gt=0, le=1)
@@ -272,6 +273,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                                       repeats=payload.repeats, temperature=payload.temperature,
                                       max_tokens=payload.max_tokens, timeout=payload.timeout,
                                       timeout_multiplier=payload.timeout_multiplier,
+                                      auto_compact=payload.auto_compact,
                                       reasoning_effort=payload.reasoning_effort,
                                       enable_thinking=payload.enable_thinking,
                                       top_p=payload.top_p, top_k=payload.top_k, min_p=payload.min_p)

@@ -90,6 +90,8 @@ def _parser() -> argparse.ArgumentParser:
     x.add_argument("--max-tokens", type=int)
     x.add_argument("--timeout", type=float)
     x.add_argument("--timeout-multiplier", type=float, default=1.0)
+    x.add_argument("--auto-compact", action=argparse.BooleanOptionalAction, default=None,
+                   help="Automatically compact context (default: enabled)")
     x.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high"])
     x.add_argument("--enable-thinking", action=argparse.BooleanOptionalAction, default=None)
     x.add_argument("--top-p", type=float)
@@ -130,6 +132,8 @@ async def _execute(args, store: Store):
         if args.resume:
             if args.model:
                 raise ValueError("--resume uses the frozen model manifest; omit --model")
+            if args.auto_compact is not None:
+                raise ValueError("--resume uses the frozen compaction setting; omit --auto-compact/--no-auto-compact")
             # A SIGKILL cannot publish 'interrupted'. Acquire the global lease
             # before reconciling so an active executor is never misclassified.
             # Unlike runner.start(), this direct path does not enqueue unrelated
@@ -148,6 +152,7 @@ async def _execute(args, store: Store):
                 args.model, suite=args.suite, seed=args.seed, test_ids=args.test_ids,
                 repeats=args.repeats, temperature=args.temperature, max_tokens=args.max_tokens,
                 timeout=args.timeout, timeout_multiplier=args.timeout_multiplier,
+                auto_compact=True if args.auto_compact is None else args.auto_compact,
                 reasoning_effort=args.reasoning_effort, enable_thinking=args.enable_thinking,
                 top_p=args.top_p, top_k=args.top_k, min_p=args.min_p,
             )
@@ -214,7 +219,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 _emit([{k: v for k, v in m.items() if k != "api_key"} for m in store.models()], args.json)
         elif args.command == "history":
-            _emit(store.runs(args.limit), args.json)
+            _emit([{**run, "summary": summarize_run(run, store.results(run["id"]))}
+                   for run in store.runs(args.limit)], args.json)
         elif args.command in ("run", "performance"):
             _emit(asyncio.run(_execute(args, store)), args.json)
         elif args.command == "report":

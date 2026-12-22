@@ -80,6 +80,23 @@ def runtime_provenance_attested(manifest: dict) -> bool:
                     for key in _RUNTIME_HASH_KEYS))
 
 
+def _compaction_totals(rows: list[dict]) -> dict:
+    """Include paid work on failed trials, without counting duplicate results."""
+    totals = {"count": 0, "prompt_tokens": 0, "completion_tokens": 0, "duration": 0.0}
+    for row in rows:
+        metrics = row.get("metrics")
+        if not isinstance(metrics, dict):
+            continue
+        for key in ("count", "prompt_tokens", "completion_tokens"):
+            value = metrics.get("compactions" if key == "count" else f"compaction_{key}")
+            if type(value) is int and value >= 0:
+                totals[key] += value
+        seconds = metrics.get("compaction_duration")
+        if type(seconds) in (float, int) and 0 <= seconds < math.inf:
+            totals["duration"] += seconds
+    return totals
+
+
 def summarize(manifest: dict, results: list[dict]) -> dict:
     tests = manifest.get("test_ids", [])
     repeats = int(manifest.get("repeats", 1))
@@ -232,6 +249,7 @@ def summarize(manifest: dict, results: list[dict]) -> dict:
         "coding_score": specialty(("programming", "debugging")),
         "agentic_score": specialty(("agentic",)),
         "performance_score": None,  # not inferred from capability; separate instrumented suite
+        "compaction": _compaction_totals(valid_results),
         "categories": category_stats,
         "tests": per_test,
         "repetition_stats": _statistics([float(v) for v in scores]),
@@ -242,11 +260,11 @@ def summarize(manifest: dict, results: list[dict]) -> dict:
 COMPARISON_FIELDS = ("dataset_version", "dataset_hash", "sandbox_image_id", "seed", "test_ids", "repeats",
                      "temperature", "max_tokens", "timeout", "tool_protocol", "timeout_multiplier",
                      "reasoning_effort", "enable_thinking", "top_p", "top_k", "min_p",
-                     "send_seed", "runtime_source_sha256")
+                     "send_seed", "auto_compact", "runtime_source_sha256")
 
 
 def compare_manifests(a: dict, b: dict) -> dict:
-    legacy_defaults = {"timeout_multiplier": 1.0, "reasoning_effort": "none"}
+    legacy_defaults = {"timeout_multiplier": 1.0, "reasoning_effort": "none", "auto_compact": False}
     def normalized(manifest: dict, key: str):
         if key == "send_seed":
             # The model identity is the experimental variable, but opt-in

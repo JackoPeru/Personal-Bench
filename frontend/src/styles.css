@@ -360,6 +360,7 @@ input::placeholder { color: #708391; }
 .test-select-row strong { font-size: 11px; font-weight: 600; }
 .test-select-row small { color: var(--muted); font-size: 9px; }
 .parameter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 14px; }
+.parameter-grid + .performance-confirm { margin-top: 20px; }
 .field-span { grid-column: 1/-1; }
 .parameter-note { display: flex; gap: 11px; border-top: 1px solid #263744; padding-top: 20px; margin-top: 22px; font-size: 11px; color: #869da5; line-height: 1.7; }
 .parameter-note svg { flex-shrink: 0; color: var(--mint); margin-top: 2px; }

@@ -44,10 +44,53 @@ def _redacted_preview(value: Any, secret: str, max_bytes: int = 4096) -> str:
     return _bounded_utf8(_redact_secret(value, secret), max_bytes)
 
 
-def _redacted_tail(value: Any, secret: str, max_bytes: int = 4096) -> str:
-    """Keep the end of the last SSE frame without leaking cut secret tokens."""
-    data = str(_redact_secret(value, secret)).encode("utf-8", errors="replace")
+def _utf8_tail(value: str, max_bytes: int) -> str:
+    data = value.encode("utf-8", errors="replace")
     return data[-max_bytes:].decode("utf-8", errors="ignore")
+
+
+_REASONING_TAIL_BYTES = 8192
+
+
+class _ReasoningBuffer:
+    """Keep a bounded, credential-redacted tail across arbitrary SSE chunks."""
+
+    def __init__(self, secret: str):
+        self.secret = secret
+        self.pending = ""
+        self.tail = ""
+        self.byte_count = 0
+
+    def append(self, text: str) -> None:
+        if not text:
+            return
+        self.byte_count += len(text.encode("utf-8", errors="replace"))
+        text = self.pending + text
+        self.pending = ""
+        if self.secret:
+            text = text.replace(self.secret, "[REDACTED]")
+            # Hold a possible credential prefix until the next chunk arrives.
+            for size in range(min(len(self.secret) - 1, len(text)), 0, -1):
+                if self.secret.startswith(text[-size:]):
+                    self.pending, text = text[-size:], text[:-size]
+                    break
+        self.tail = _utf8_tail(self.tail + text, _REASONING_TAIL_BYTES)
+
+    def finish(self) -> str:
+        # A partial credential at the cutoff must not be exposed either.
+        return _utf8_tail(self.tail + ("[REDACTED]" if self.pending else ""),
+                          _REASONING_TAIL_BYTES)
+
+
+def _reasoning_text(message: dict) -> str:
+    value = message.get("reasoning_content")
+    if value is None or value == "":
+        value = message.get("reasoning")
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ProviderError("Malformed provider reasoning")
+    return value
 
 
 def _safe_error_raw(value: Any, secret: str) -> str:
@@ -72,14 +115,12 @@ def _safe_http_error(value: str, secret: str) -> str:
     return "Provider HTTP error [REDACTED]"
 
 
-def _safe_sse_event(payload: str, secret: str) -> str:
-    """With credentials, retain only trusted-frame metadata, never raw deltas.
+def _safe_sse_event(payload: str) -> str:
+    """Retain only trusted-frame metadata, never raw deltas.
 
     SSE can split a secret across separate content deltas or escape it as JSON
     unicode. Whole-string replacement on each raw frame cannot protect either.
     """
-    if not secret:
-        return _redacted_tail(payload, secret)
     try:
         data = json.loads(payload)
     except (ValueError, TypeError):
@@ -136,6 +177,8 @@ class Completion:
     token_source: str = "estimated"
     streamed: bool = False
     last_sse_event: str = ""
+    reasoning_content: str = field(default="", repr=False)
+    _reasoning_bytes: int = field(default=0, init=False, repr=False)
 
     def metrics(self, prompt: str = "") -> dict:
         input_count = self.usage.get("prompt_tokens")
@@ -143,10 +186,14 @@ class Completion:
         source = ("synthetic" if self.token_source == "synthetic" else
                   "provider" if _valid_token_count(input_count) and _valid_token_count(output_count) else "estimated")
         input_count = input_count if _valid_token_count(input_count) else estimate_tokens(prompt)
-        output_count = output_count if _valid_token_count(output_count) else estimate_tokens(self.content)
-        # Completion tokens can include tool calls and reasoning tokens omitted from delta.content.
-        if source == "estimated" and self.tool_calls:
-            output_count += estimate_tokens(json.dumps(self.tool_calls))
+        if not _valid_token_count(output_count):
+            output_count = estimate_tokens(self.content) if self.content else 0
+            reasoning_bytes = self._reasoning_bytes or len(self.reasoning_content.encode("utf-8", errors="replace"))
+            if reasoning_bytes:
+                output_count += (reasoning_bytes + 2) // 3
+            if self.tool_calls:
+                output_count += estimate_tokens(json.dumps(self.tool_calls))
+            output_count = max(1, output_count)
         return {
             "prompt_tokens": input_count,
             "completion_tokens": output_count,
@@ -191,6 +238,7 @@ class OpenAIProvider:
             completion = await asyncio.wait_for(self._complete_impl(prompt=prompt, **kwargs), timeout=timeout)
             completion.content = _redact_secret(completion.content, secret)
             completion.tool_calls = _redact_secret(completion.tool_calls, secret)
+            completion.reasoning_content = _redact_secret(completion.reasoning_content, secret)
             completion.last_sse_event = _redacted_preview(completion.last_sse_event, secret)
             return completion
         except asyncio.TimeoutError as exc:
@@ -232,8 +280,8 @@ class OpenAIProvider:
             body["stream_options"] = {"include_usage": True}
         first = time.perf_counter()
         result = Completion(streamed=stream)
+        reasoning = _ReasoningBuffer(secret)
         fragments: dict[int, dict] = {}
-        received_terminal = False
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=min(15, timeout)), trust_env=False) as client:
                 if not stream:
@@ -241,7 +289,7 @@ class OpenAIProvider:
                     if response.status_code >= 400:
                         raise ProviderError(_safe_http_error(response.text, secret), response.status_code)
                     data = response.json()
-                    self._apply_nonstream(result, data)
+                    reasoning.append(self._apply_nonstream(result, data))
                 else:
                     for attempt in range(2):
                         async with client.stream("POST", self.url, json=body, headers=self.headers) as response:
@@ -263,14 +311,11 @@ class OpenAIProvider:
                                     payload = "\n".join(payload_lines)
                                     payload_lines.clear()
                                     if payload == "[DONE]":
-                                        received_terminal = True
                                         break
-                                    self._apply_stream(result, payload, fragments, first, secret=secret)
+                                    reasoning.append(self._apply_stream(result, payload, fragments, first))
                             if payload_lines:
-                                if payload_lines == ["[DONE]"]:
-                                    received_terminal = True
-                                else:
-                                    self._apply_stream(result, "\n".join(payload_lines), fragments, first, secret=secret)
+                                if payload_lines != ["[DONE]"]:
+                                    reasoning.append(self._apply_stream(result, "\n".join(payload_lines), fragments, first))
                             break
                     if result.finish_reason is None:
                         raise ProviderError("SSE stream ended without finish_reason; response is incomplete")
@@ -294,6 +339,9 @@ class OpenAIProvider:
         if result.finish_reason == "content_filter":
             raise ProviderError(f"Provider completion truncated or filtered: finish_reason={result.finish_reason}")
         result.duration = max(0, time.perf_counter() - first)
+        result._reasoning_bytes = reasoning.byte_count
+        if result.finish_reason == "length":
+            result.reasoning_content = reasoning.finish()
         result.tool_calls = [fragments[k] for k in sorted(fragments)] if fragments else result.tool_calls
         if result.finish_reason == "tool_calls" and not result.tool_calls and not result.content:
             raise ProviderError("Provider indicated tool_calls but supplied no tool calls")
@@ -302,7 +350,7 @@ class OpenAIProvider:
         return result
 
     @staticmethod
-    def _apply_nonstream(result: Completion, data: dict) -> None:
+    def _apply_nonstream(result: Completion, data: dict) -> str:
         if not isinstance(data, dict):
             raise ProviderError("Malformed non-stream JSON: expected response object")
         choices = data.get("choices")
@@ -321,11 +369,11 @@ class OpenAIProvider:
         result.usage = data.get("usage") or {}
         if not isinstance(result.usage, dict):
             result.usage = {}
+        return _reasoning_text(msg)
 
     @staticmethod
-    def _apply_stream(result: Completion, payload: str, fragments: dict[int, dict], start: float,
-                      *, secret: str = "") -> None:
-        result.last_sse_event = _safe_sse_event(payload, secret)
+    def _apply_stream(result: Completion, payload: str, fragments: dict[int, dict], start: float) -> str:
+        result.last_sse_event = _safe_sse_event(payload)
         try:
             data = json.loads(payload)
         except json.JSONDecodeError as exc:
@@ -333,13 +381,15 @@ class OpenAIProvider:
         if not isinstance(data, dict):
             raise ProviderError("Malformed SSE JSON frame: expected object")
         if data.get("error"):
-            detail = "SSE error [REDACTED]" if secret else f"SSE error: {_redacted_preview(data['error'], secret, 500)}"
+            detail = ("SSE error: maximum context length exceeded"
+                      if _CONTEXT_ERROR_HINT.search(str(data["error"])) else "SSE error from provider")
             raise ProviderError(detail)
         if isinstance(data.get("usage"), dict):
             result.usage = data["usage"]
         choices = data.get("choices") or []
         if not isinstance(choices, list):
             raise ProviderError("Malformed SSE choices array")
+        reasoning_parts = []
         for choice in choices:
             if not isinstance(choice, dict):
                 raise ProviderError("Malformed SSE choice object")
@@ -351,9 +401,9 @@ class OpenAIProvider:
             text = delta.get("content")
             if text is not None and not isinstance(text, str):
                 raise ProviderError("Malformed SSE content delta")
-            reasoning = delta.get("reasoning_content")
-            if reasoning is not None and not isinstance(reasoning, str):
-                raise ProviderError("Malformed SSE reasoning delta")
+            reasoning = _reasoning_text(delta)
+            if reasoning:
+                reasoning_parts.append(reasoning)
             # Thinking tokens are output too: start TTFT at the first emitted
             # token, not at the later (possibly empty) visible answer.
             if reasoning and result.ttft is None:
@@ -412,6 +462,7 @@ class OpenAIProvider:
                         entry["function"]["arguments"] += incoming
             if choice.get("finish_reason"):
                 result.finish_reason = choice["finish_reason"]
+        return "".join(reasoning_parts)
 
 
 async def discover_models(base_url: str, api_key: str | None = None, timeout: float = 8) -> list[str]:

@@ -56,7 +56,11 @@ Sostituisci `MODEL_UUID` con l'ID del modello configurato.
 & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m backend.cli performance --model MODEL_UUID
 ```
 
-Il runner salva ogni risposta durante l'esecuzione. La dashboard permette di annullare e riprendere i run; la ripresa non ripete gli ID/ripetizioni già salvati. Una coda seriale e un lock tra processi NOEMA della stessa installazione evitano benchmark simultanei sulla stessa GPU. La suite separata `performance` misura livelli di concorrenza 1, 2, 4 e 8.
+**Compattazione automatica attiva di default.** Se la generazione raggiunge il limite di token con una risposta incompleta, NOEMA può chiedere allo stesso modello di riassumere i progressi disponibili e riprendere la prova dal prompt originale. Nelle prove agentiche può anche ridurre la cronologia prima che si esaurisca lo spazio. Sono consentite fino a due compattazioni per prova e ripetizione, entro il tempo assegnato. Le chiamate aggiuntive consumano token. Il report ne indica il costo in token e secondi.
+
+Puoi disattivarla nella dashboard, aggiungendo `--no-auto-compact` al comando `run` oppure inviando `"auto_compact": false` all'API. Il prompt iniziale deve comunque entrare nella finestra del modello. Se il server non restituisce alcun progresso, NOEMA non può recuperare il ragionamento interno. Consulta il [protocollo](docs/BENCHMARK_PROTOCOL.md#compattazione-automatica) per i criteri di confronto.
+
+Il runner salva ogni risposta durante l'esecuzione. La dashboard permette di annullare e riprendere i run senza ripetere gli ID e le ripetizioni già salvati. Una coda seriale e un lock tra processi NOEMA della stessa installazione evitano benchmark simultanei sulla stessa GPU. La suite separata `performance` misura livelli di concorrenza 1, 2, 4 e 8.
 
 Per ripetere l'intera suite automatizzata in un ambiente virtuale del progetto:
 

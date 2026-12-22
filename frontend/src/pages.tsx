@@ -32,6 +32,13 @@ const asObject = (value: unknown): AnyObject => value && typeof value === 'objec
 const isMockModel = (model?: Model): boolean => Boolean(model && (model.endpoint === 'mock://local' || model.raw.base_url === 'mock://local'));
 const runSummary = (run: Run): AnyObject => asObject(run.raw.summary);
 const runManifest = (run: Run): AnyObject => asObject(run.raw.manifest);
+const compactionMode = (run: Run): string => runManifest(run).auto_compact === true ? 'Enabled' : 'Disabled';
+const compactionCount = (run: Run): string => {
+  const count = asObject(runSummary(run).compaction).count;
+  return typeof count === 'number' && Number.isFinite(count) ? fmtCount(count) : 'Not recorded';
+};
+const compactionSeconds = (value: unknown): string => typeof value === 'number' && Number.isFinite(value)
+  ? `${Number(value.toFixed(3))} s` : '—';
 const isSyntheticRun = (run: Run): boolean => runManifest(run).synthetic === true || run.raw.synthetic === true;
 const runCoverage = (run: Run): number | undefined => {
   const summary = runSummary(run);
@@ -297,6 +304,7 @@ export function BenchmarkPage({ models, tests, liveRun, liveRunId, liveConnectio
   const [maxTokens, setMaxTokens] = useState('');
   const [timeout, setTimeoutValue] = useState('');
   const [timeoutMultiplier, setTimeoutMultiplier] = useState('1');
+  const [autoCompact, setAutoCompact] = useState(true);
   const [categories, setCategories] = useState<Set<string>>(() => new Set(CATEGORIES));
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   const [showTests, setShowTests] = useState(false);
@@ -314,7 +322,7 @@ export function BenchmarkPage({ models, tests, liveRun, liveRunId, liveConnectio
   });
   const start = () => {
     if (!modelId || !selected.length || (dockerTests.length > 0 && !dockerConfirmed)) return;
-    const payload: AnyObject = { model_id: modelId, seed, repeats, test_ids: selected.map(test => test.id) };
+    const payload: AnyObject = { model_id: modelId, seed, repeats, auto_compact: autoCompact, test_ids: selected.map(test => test.id) };
     if (temperature !== '') payload.temperature = Number(temperature);
     if (maxTokens) payload.max_tokens = Number(maxTokens);
     if (timeout) payload.timeout = Number(timeout);
@@ -362,6 +370,8 @@ export function BenchmarkPage({ models, tests, liveRun, liveRunId, liveConnectio
             <label className="field field-span"><span>Timeout per test (seconds)</span><input type="number" min="1" max="3600" step="1" placeholder="Per-test default" value={timeout} onChange={e => setTimeoutValue(e.target.value)} /></label>
             <label className="field"><span>Timeout multiplier</span><input type="number" min="1" max="20" step=".5" value={timeoutMultiplier} onChange={e => setTimeoutMultiplier(e.target.value)} /></label>
           </div>
+          <label className="performance-confirm"><input type="checkbox" checked={autoCompact} onChange={event => setAutoCompact(event.target.checked)} aria-describedby="auto-compact-help" /> Automatically compact context</label>
+          <p id="auto-compact-help" className="muted small-text">Summarizes earlier turns near the context limit, up to twice per test. A single reply can still reach its output limit. Summary requests add tokens and time.</p>
           <div className="parameter-note"><Shield size={16} /> All scores are produced by deterministic local graders, using the same seed and test definitions for each run.</div>
         </Panel>
         <Panel title="Ready to evaluate" subtitle="Review your configuration">
@@ -372,6 +382,7 @@ export function BenchmarkPage({ models, tests, liveRun, liveRunId, liveConnectio
           <div className="review-row"><span>Seed</span><strong className="mono">{seed}</strong></div>
           <div className="review-row"><span>Temperature</span><strong>{temperature || String(selectedModel?.raw.temperature ?? 0)}</strong></div>
           <div className="review-row"><span>Token / time limits</span><strong>{maxTokens ? `≥ ${maxTokens} tokens` : 'Per-test'} / {timeout ? `${timeout}s` : 'Per-test'} × {timeoutMultiplier}</strong></div>
+          <div className="review-row"><span>Context compaction</span><strong>{autoCompact ? 'Enabled' : 'Disabled'}</strong></div>
           {selectedModel && <div className="review-row"><span>Reasoning / tools</span><strong>{String(selectedModel.raw.reasoning_effort ?? 'none')} · {String(selectedModel.raw.tool_protocol ?? 'native')}</strong></div>}
           <div className="launch-note"><LockKeyhole size={15} /> Deterministic graders run on the benchmark backend. Prompts go to the configured model endpoint, which may be remote; mock://local generates synthetic responses.</div>
           {dockerTests.length > 0 && <label className="performance-confirm"><input type="checkbox" checked={dockerConfirmed} onChange={event => setDockerConfirmed(event.target.checked)} /> I checked Docker and the cached python:3.12-alpine image on the backend host.</label>}
@@ -453,6 +464,9 @@ function ResultDrawer({ result, onClose }: { result: CaseResult; onClose: () => 
         <div><span>Output tokens</span><strong>{result.tokens === undefined ? '—' : fmtCount(result.tokens)}</strong></div>
         <div><span>Effective tool protocol</span><strong>{String(asObject(result.raw.metrics).effective_tool_protocol ?? asObject(result.raw.metrics).tool_protocol ?? 'Not recorded')}</strong></div>
         <div><span>Tool calls parsed from text</span><strong>{asObject(result.raw.metrics).parsed_from_text === true ? 'Yes' : asObject(result.raw.metrics).parsed_from_text === false ? 'No' : 'Not recorded'}</strong></div>
+        <div><span>Compactions</span><strong>{String(asObject(result.raw.metrics).compactions ?? 'Not recorded')}</strong></div>
+        <div><span>Compaction tokens in / out</span><strong>{String(asObject(result.raw.metrics).compaction_prompt_tokens ?? '—')} / {String(asObject(result.raw.metrics).compaction_completion_tokens ?? '—')}</strong></div>
+        <div><span>Compaction time</span><strong>{compactionSeconds(asObject(result.raw.metrics).compaction_duration)}</strong></div>
       </div>
       {result.details && <div className="drawer-section"><h3>Grader feedback</h3><p className="result-feedback">{result.details}</p></div>}
       {result.response && <div className="drawer-section"><div className="drawer-section-heading"><h3>Model response</h3><button type="button" className="inline-link" onClick={() => void navigator.clipboard.writeText(result.response || '')}><Copy size={14} /> Copy</button></div><pre className="response-pre">{result.response}</pre></div>}
@@ -526,6 +540,9 @@ export function ResultsPage({ runs, tests, selectedRun, selectedRunId, loading, 
           <div><span>Status</span><Status status={run.status} /></div>
           <div><span>Sampling</span><strong>{`temperature=${String(manifest.temperature ?? 'default')} top_p=${String(manifest.top_p ?? 'default')} top_k=${String(manifest.top_k ?? 'default')} min_p=${String(manifest.min_p ?? 'default')}`}</strong></div>
           <div><span>Timeout multiplier</span><strong>{String(manifest.timeout_multiplier ?? 1)}×</strong></div>
+          <div><span>Context compaction</span><strong>{compactionMode(run)} · {compactionCount(run)} compactions</strong></div>
+          <div><span>Compaction tokens in / out</span><strong>{String(asObject(summary.compaction).prompt_tokens ?? '—')} / {String(asObject(summary.compaction).completion_tokens ?? '—')}</strong></div>
+          <div><span>Compaction time</span><strong>{compactionSeconds(asObject(summary.compaction).duration)}</strong></div>
         </div></Panel>
       </div>
       <Panel title="Individual test results" subtitle={`${filteredResults.length} results matching your filters`}>
@@ -675,7 +692,7 @@ export function HistoryPage({ runs, loading, onOpenRun }: {
       <div className="toolbar-caption"><History size={15} /> {filtered.length} runs</div></div>
     {loading ? <Busy /> : filtered.length ? <Panel className="history-panel">
       <div className="table-scroller"><table className="data-table"><thead><tr><th>RUN</th><th>MODELS</th><th>CREATED</th><th>PROGRESS</th><th>SCORE</th><th>STATUS</th><th>REPORT</th><th /></tr></thead><tbody>{filtered.slice((safePage - 1) * perPage, safePage * perPage).map(run => <tr key={run.id}>
-        <td className="clickable-cell" onClick={() => onOpenRun(run.id)}><div className="cell-primary">{run.name}</div><div className="cell-sub mono">{run.id.slice(0, 16)}</div><div className="cell-sub">{scoreValidity(run)}</div></td>
+        <td className="clickable-cell" onClick={() => onOpenRun(run.id)}><div className="cell-primary">{run.name}</div><div className="cell-sub mono">{run.id.slice(0, 16)}</div><div className="cell-sub">{scoreValidity(run)}</div><div className="cell-sub">Context compaction · {compactionMode(run)} · {compactionCount(run)}</div></td>
         <td className="mono small-text">{run.modelIds.join(', ') || '—'}</td><td>{fmtDate(run.createdAt)} <span className="cell-sub">{fmtTime(run.createdAt)}</span></td>
         <td className="mono small-text">{run.total ? `${run.completed} / ${run.total}` : '—'}</td><td><Score value={run.score} /></td><td><Status status={run.status} /></td>
         <td><div className="export-quick"><a href={api.reportUrl(run.id, 'json')} download title="Download JSON" aria-label="Download JSON"><FileJson size={17} /></a><a href={api.reportUrl(run.id, 'csv')} download title="Download CSV" aria-label="Download CSV"><Download size={17} /></a><a href={api.reportUrl(run.id, 'html')} download title="Download HTML" aria-label="Download HTML"><FileCode2 size={17} /></a></div></td>
@@ -777,7 +794,7 @@ export function SettingsPage({ onNotify, onRefresh, datasetVersion, datasetHash 
     </div>
     <div className="page-stack"><Panel title="About NOEMA" subtitle="Private model evaluation system">
       <div className="about-brand"><div className="brand-mark"><span>N</span><i /></div><div><h3>NOEMA-100</h3><p>EVALUATION STUDIO · DATASET v{datasetVersion}</p></div></div>
-      <div className="about-info"><div><span>Evaluation tests</span><strong>100 original cases</strong></div><div><span>Dataset fingerprint</span><strong className="mono" title={datasetHash || 'Not verified'}>{datasetHash ? `${datasetHash.slice(0, 12)}…` : 'Not verified'}</strong></div><div><span>Grading</span><strong>Deterministic · backend</strong></div><div><span>Execution</span><strong>Configured model endpoint</strong></div><div><span>Model responses</span><strong>Real API or synthetic mock</strong></div><div><span>Dashboard</span><strong>React + TypeScript</strong></div></div>
+      <div className="about-info"><div><span>Evaluation tests</span><strong>100 original cases</strong></div><div><span>Dataset fingerprint</span><strong className="mono" title={datasetHash || 'Not verified'}>{datasetHash ? `${datasetHash.slice(0, 12)}…` : 'Not verified'}</strong></div><div><span>Grading</span><strong>Deterministic · backend</strong></div><div><span>Context compaction default</span><strong>Enabled · per-run setting</strong></div><div><span>Execution</span><strong>Configured model endpoint</strong></div><div><span>Model responses</span><strong>Real API or synthetic mock</strong></div><div><span>Dashboard</span><strong>React + TypeScript</strong></div></div>
     </Panel><div className="settings-security"><LockKeyhole size={21} /><div><strong>Inference destination depends on your model configuration.</strong><p>The dashboard sends requests to the configured NOEMA API, which stores run data and applies deterministic graders. The selected model endpoint can be local, on a LAN or remote; external endpoints receive prompts. <code>mock://local</code> produces synthetic responses and timings, not real model measurements. No external LLM judge is used for scoring.</p></div></div></div></div>
   </div>;
 }

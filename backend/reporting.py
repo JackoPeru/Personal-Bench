@@ -38,6 +38,13 @@ def _safe_html_grade(value: Any) -> str:
     return html.escape(str(value))
 
 
+def _seconds(value: Any) -> str:
+    """Keep human-readable durations concise while retaining raw CSV/JSON values."""
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return "Not recorded"
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
 def _json_safe(value: Any) -> Any:
     """JSON must remain consumable by strict parsers even for corrupt rows."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -112,10 +119,12 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
     if fmt == "json":
         return json.dumps(_json_safe(data), ensure_ascii=False, indent=2,
                           default=str, allow_nan=False).encode("utf-8"), "application/json"
+    manifest = data["run"]["manifest"]
+    compaction = data["summary"].get("compaction", {})
+    compaction_mode = "Enabled" if manifest.get("auto_compact", False) is True else "Disabled"
     if fmt == "csv":
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        manifest = data["run"]["manifest"]
         model = manifest["model"]
         fields = ["run_id", "created_at", "run_status", "model_id", "model_name", "engine", "quantization",
                   "provider_model", "hardware", "context_window", "dataset_version", "dataset_hash", "seed", "repeats",
@@ -127,7 +136,10 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
                   "category_breakdown_json", "reasoning_effort", "enable_thinking", "top_p", "top_k",
                   "min_p", "timeout_multiplier", "effective_tool_protocol", "parsed_from_text",
                   "runtime_provenance_status", "runtime_source_sha256_json",
-                  "runtime_provenance_note"]
+                  "runtime_provenance_note", "auto_compact", "total_compactions",
+                  "total_compaction_prompt_tokens", "total_compaction_completion_tokens",
+                  "total_compaction_duration_seconds", "compactions", "compaction_prompt_tokens",
+                  "compaction_completion_tokens", "compaction_duration_seconds"]
         writer.writerow(fields)
         context = {
             "run_id": run_id, "created_at": data["run"]["created_at"], "run_status": data["run"]["status"],
@@ -151,6 +163,11 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
             "enable_thinking": manifest.get("enable_thinking"),
             "top_p": manifest.get("top_p"), "top_k": manifest.get("top_k"),
             "min_p": manifest.get("min_p"), "timeout_multiplier": manifest.get("timeout_multiplier", 1.0),
+            "auto_compact": manifest.get("auto_compact", False),
+            "total_compactions": compaction.get("count", 0),
+            "total_compaction_prompt_tokens": compaction.get("prompt_tokens", 0),
+            "total_compaction_completion_tokens": compaction.get("completion_tokens", 0),
+            "total_compaction_duration_seconds": compaction.get("duration", 0),
             "runtime_provenance_status": data["runtime_provenance"]["status"],
             "runtime_provenance_note": data["runtime_provenance"]["note"],
             "runtime_source_sha256_json": json.dumps(
@@ -160,11 +177,16 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
             "performance_latest_json": json.dumps(data["performance_latest"], ensure_ascii=False),
         }
         for entry in data["results"]:
+            metrics = entry.get("metrics") or {}
             row = {**context, **{k: entry.get(k) for k in ("test_id", "repetition", "status", "score", "prompt_tokens", "completion_tokens", "token_source", "response")},
                    "duration_seconds": entry.get("duration"), "ttft_seconds": entry.get("ttft"),
                    "details_json": json.dumps(entry.get("details", {}), ensure_ascii=False),
-                   "effective_tool_protocol": entry.get("metrics", {}).get("effective_tool_protocol"),
-                   "parsed_from_text": entry.get("metrics", {}).get("parsed_from_text")}
+                   "effective_tool_protocol": metrics.get("effective_tool_protocol"),
+                   "parsed_from_text": metrics.get("parsed_from_text"),
+                   "compactions": metrics.get("compactions", 0),
+                   "compaction_prompt_tokens": metrics.get("compaction_prompt_tokens", 0),
+                   "compaction_completion_tokens": metrics.get("compaction_completion_tokens", 0),
+                   "compaction_duration_seconds": metrics.get("compaction_duration", 0)}
             # Prevent CSV formula injection when spreadsheet software opens
             # arbitrary model-generated responses or model display names.
             writer.writerow(_safe_csv_cell(row.get(k)) for k in fields)
@@ -183,7 +205,11 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
             + "<td>" + html.escape(str(r.get("metrics", {}).get("effective_tool_protocol")
                                      or r.get("metrics", {}).get("tool_protocol")
                                      or data["run"]["manifest"].get("tool_protocol", "n/a"))) + "</td>"
-            + "<td>" + ("yes" if r.get("metrics", {}).get("parsed_from_text") else "no") + "</td></tr>"
+            + "<td>" + ("yes" if r.get("metrics", {}).get("parsed_from_text") else "no") + "</td>"
+            + "<td>" + html.escape(str(r.get("metrics", {}).get("compactions", 0))) + "</td>"
+            + "<td>" + html.escape(str(r.get("metrics", {}).get("compaction_prompt_tokens", 0)))
+            + " / " + html.escape(str(r.get("metrics", {}).get("compaction_completion_tokens", 0))) + "</td>"
+            + "<td>" + _seconds(r.get("metrics", {}).get("compaction_duration", 0)) + "</td></tr>"
             for r in data["results"]
         )
         categories = "".join(f"<tr><td>{html.escape(k)}</td><td>{'' if v['score'] is None else v['score']}</td><td>{v['count']}/{v['expected']}</td></tr>" for k, v in summary["categories"].items())
@@ -233,6 +259,10 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
             "Sampling top_k": data["run"]["manifest"].get("top_k"),
             "Sampling min_p": data["run"]["manifest"].get("min_p"),
             "Per-test timeout multiplier": data["run"]["manifest"].get("timeout_multiplier", 1.0),
+            "Automatic context compaction": compaction_mode,
+            "Compactions": compaction.get("count", 0),
+            "Compaction prompt / completion tokens": f"{compaction.get('prompt_tokens', 0)} / {compaction.get('completion_tokens', 0)}",
+            "Compaction seconds": _seconds(compaction.get("duration", 0)),
         }.items())
         perf = data["performance_latest"]
         performance_section = "<p>No separately measured performance suite is stored for this model.</p>"
@@ -255,6 +285,9 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
         page = page.replace("<h2>Individual attempts</h2>",
                             "<h2>Coverage and non-evaluation reasons by category</h2>"
                             + breakdown_table + "<h2>Individual attempts</h2>", 1)
+        page = page.replace("<th>Parsed from text</th></tr>",
+                            "<th>Parsed from text</th><th>Compactions</th><th>Compaction tokens in / out</th>"
+                            "<th>Compaction seconds</th></tr>", 1)
         return page.encode("utf-8"), "text/html"
     if fmt == "pdf":
         try:
@@ -265,7 +298,6 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
         buffer = io.BytesIO()
         c = canvas.Canvas(buffer, pagesize=(595, 842))
         c.setTitle("NOEMA-100 benchmark report")
-        manifest = data["run"]["manifest"]
         status_banner, score_label, is_official = _score_presentation(data["summary"], manifest)
         model = manifest.get("model", {})
         lines = ["NOEMA-100 | Private benchmark report", status_banner,
@@ -293,6 +325,9 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
                  f"Reasoning: {manifest.get('reasoning_effort', 'none')}  Thinking: {manifest.get('enable_thinking')}",
                  f"Sampling: top_p={manifest.get('top_p')} top_k={manifest.get('top_k')} min_p={manifest.get('min_p')}",
                  f"Timeout multiplier: {manifest.get('timeout_multiplier', 1.0)}",
+                 f"Automatic context compaction: {compaction_mode}  Count: {compaction.get('count', 0)}",
+                 f"Compaction tokens in / out: {compaction.get('prompt_tokens', 0)} / {compaction.get('completion_tokens', 0)}"
+                 f"  Seconds: {_seconds(compaction.get('duration', 0))}",
                  f"Coverage reasons: {data['summary'].get('coverage_reason', {})}",
                  f"Eligible for dataset/runtime-matched ranking: {data['summary'].get('ranking_comparable')}",
                  f"Official: {data['summary']['capability_official']}  Synthetic: {manifest.get('synthetic')}",
@@ -315,7 +350,12 @@ def export_report(store: Store, run_id: str, fmt: str = "json") -> tuple[bytes, 
         else:
             lines.append("No matching performance suite measured for this model configuration")
         lines += ["", "Per-test result"]
-        lines.extend(f"{r['test_id']} #{r['repetition']+1}: {r['status']} {r['score']}" for r in data["results"])
+        for r in data["results"]:
+            metrics = r.get("metrics") or {}
+            lines.append(f"{r['test_id']} #{r['repetition']+1}: {r['status']} {r['score']}  "
+                         f"Compactions={metrics.get('compactions', 0)}  "
+                         f"Tokens in/out={metrics.get('compaction_prompt_tokens', 0)}/{metrics.get('compaction_completion_tokens', 0)}  "
+                         f"Seconds={_seconds(metrics.get('compaction_duration', 0))}")
         y = 800
         for line in lines:
             safe_line = str(line).encode("latin-1", errors="replace").decode("latin-1")
