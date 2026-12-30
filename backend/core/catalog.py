@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "5.0"
+DATASET_VERSION = "5.1"
+_V51_MODULES = frozenset({"reasoning", "programming", "debugging"})
 _V5_MODULES = frozenset({"reasoning", "programming", "debugging", "agentic", "reliability", "instruction_following"})
 MODULES = (
     ("reasoning", "R", 20),
@@ -60,8 +61,11 @@ def _json_output_limit_violation(response: str) -> str | None:
 
 
 def _module(category: str, version: str):
-    prefix = "benchmark.v5" if version == "5.0" and category in _V5_MODULES else "benchmark"
-    return import_module(f"{prefix}.{category}")
+    if version == "5.1" and category in _V51_MODULES:
+        return import_module(f"benchmark.v51.{category}")
+    if version in ("5.0", "5.1") and category in _V5_MODULES:
+        return import_module(f"benchmark.v5.{category}")
+    return import_module(f"benchmark.{category}")
 
 
 @lru_cache(maxsize=12)
@@ -75,6 +79,11 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
         if actual != expected:
             raise ValueError(f"{category}: expected {expected}, got {actual}")
         for test in batch:
+            if test.get("version") == "5.0" and category not in _V51_MODULES:
+                metadata = test["metadata"]
+                if "version" in metadata:
+                    metadata = {**metadata, "version": DATASET_VERSION}
+                test = {**test, "version": DATASET_VERSION, "metadata": metadata}
             if test.get("category") != category:
                 raise ValueError(f"Incorrect category for {test['id']}")
             if test.get("version") != DATASET_VERSION:
@@ -87,7 +96,7 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
                 raise ValueError(f"Incomplete metadata for {test['id']}")
             if not all(isinstance(k, str) for k in test):
                 raise ValueError(f"Unexpected field type for {test['id']}")
-        tests.extend(batch)
+            tests.append(test)
     if len(tests) != 100 or len({t["id"] for t in tests}) != 100:
         raise ValueError("NOEMA dataset must have exactly 100 unique tests")
     return tuple(tests)
@@ -114,11 +123,12 @@ def source_hashes() -> dict[str, str]:
             raise ValueError(f"Cannot fingerprint {category}")
         with open(path, "rb") as file:
             result[category] = sha256(file.read()).hexdigest()
-        if category in _V5_MODULES:
-            source = _module(category, DATASET_VERSION).__file__
-            if not source:
-                raise ValueError(f"Cannot fingerprint v5 {category}")
-            result[f"{category}_v5"] = sha256(Path(source).read_bytes()).hexdigest()
+        for version, suffix, categories in (("5.0", "v5", _V5_MODULES), ("5.1", "v51", _V51_MODULES)):
+            if category in categories:
+                source = _module(category, version).__file__
+                if not source:
+                    raise ValueError(f"Cannot fingerprint {version} {category}")
+                result[f"{category}_{suffix}"] = sha256(Path(source).read_bytes()).hexdigest()
     sandbox_source = Path(__file__).resolve().parents[2] / "sandbox" / "runner.py"
     if sandbox_source.is_file():
         result["sandbox_runner"] = sha256(sandbox_source.read_bytes()).hexdigest()

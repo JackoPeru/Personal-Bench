@@ -10,7 +10,7 @@ from benchmark import agentic, debugging
 from benchmark.tests.test_long_context_hard_v3 import (
     authenticated_business_rows, independent_answer, independent_replay,
 )
-from benchmark.v5 import instruction_following
+from benchmark.v5 import instruction_following, programming
 
 
 @pytest.fixture(scope="module")
@@ -18,11 +18,9 @@ def cases():
     return generate_catalog(100)
 
 
-def test_portfolio_reference_and_outage_depend_on_primary(cases):
+def test_portfolio_reference_and_outage_depend_on_primary():
     switches_matter = 0
-    for case in cases:
-        if case["category"] != "programming":
-            continue
+    for case in programming.generate(100):
         scope = {}
         # Only the checked-in reference is executed here.
         exec(reference_answer(case), scope)

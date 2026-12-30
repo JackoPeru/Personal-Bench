@@ -2,9 +2,11 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
-**NOEMA-100 v5.0** mantiene 100 prove nelle sette categorie. La nuova versione richiede decisioni con recupero sotto scenari avversi, implementazioni che rispettano vincoli congiunti, verifiche su registri condizionali e simulazioni che rivelano nuovi dati dopo l'esecuzione di azioni valide.
+**NOEMA-100 v5.1** mantiene 100 prove nelle sette categorie. Riscrive le 20 prove di ragionamento e le 20 di programmazione con 15 famiglie di problemi. Le 15 prove di debugging usano gruppi di regressioni scelti per intercettare implementazioni parzialmente corrette.
 
-Il **40–45%** è l'obiettivo empirico per i modelli che ottengono il 90–95% sulla v4. La verifica richiede gli stessi modelli con copertura completa su entrambe le versioni. Il [protocollo](docs/BENCHMARK_PROTOCOL.md#calibrazione-v4-v5) descrive le condizioni per misurare il divario. Il [manifest v4.0](benchmark/manifests/noema-v4.0-seed100.json) corrisponde al checkout `6115424`. La [metodologia v3.0](docs/NOEMA_V3_EXPERT_HARDNESS.md) e l'[archivio v2.0](benchmark/archives/noema-v2.0-seed100/) documentano le versioni precedenti.
+Il **40–45%** è l'obiettivo empirico per i modelli che ottengono il 90–95% sulla v4. Il confronto richiede coppie di run dello stesso modello con copertura completa. `python -m scripts.calibrate --pair v4.json v51.json` controlla le condizioni dei report e calcola il divario complessivo e per categoria. [Protocollo di calibrazione](docs/BENCHMARK_PROTOCOL.md#calibrazione-v4-v51)
+
+Le edizioni di riferimento sono la v4 al commit `6115424` e la v5.0 al commit `47c183d`. [Manifest v4.0](benchmark/manifests/noema-v4.0-seed100.json) · [Manifest v5.0](benchmark/manifests/noema-v5.0-seed100.json)
 
 Il software mantiene versione `0.1.0`. La valutazione è locale. Un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
 

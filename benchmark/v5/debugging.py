@@ -38,13 +38,14 @@ def _signal(value):
     return 0
 
 
-def _journal(journal, evaluate):
+def _journal(journal, evaluate, *, signal=None):
+    signal = signal or _signal
     snapshots = {0: (None, evaluate(journal["records"][0]))}
     for event in sorted(journal["events"], key=lambda row: row["id"]):
         applicable = [
             amendment for amendment in event["amendments"]
             if amendment["mode"] == "posted"
-            and _signal(snapshots[amendment["watch"]][1]) % amendment["divisor"] == amendment["remainder"]
+            and signal(snapshots[amendment["watch"]][1]) % amendment["divisor"] == amendment["remainder"]
         ]
         if applicable:
             chosen = max(applicable, key=lambda row: row["revision"])
@@ -56,28 +57,33 @@ def _journal(journal, evaluate):
 
 
 def _solve_journals(data):
+    from functools import lru_cache
     import json
     journals = json.loads(data)["tests"]
 
+    @lru_cache(maxsize=64)
+    def evaluate_encoded(encoded):
+        return json.loads(_domain(encoded))[0]
+
     def evaluate(record):
-        return json.loads(_domain(json.dumps({"tests": [record]}, ensure_ascii=False)))[0]
+        return evaluate_encoded(json.dumps({"tests": [record]}, ensure_ascii=False))
 
     return json.dumps([_journal(journal, evaluate) for journal in journals], ensure_ascii=False)
 
 
-def _extend_source(source, journal):
+def _extend_source(source, journal, signal):
     inner = source.replace("def solve(", "def _domain(", 1)
     outer = inspect.getsource(_solve_journals).replace("def _solve_journals(", "def solve(", 1)
-    return f"{inner}\n\n{inspect.getsource(_signal)}\n\n{journal}\n\n{outer}"
+    return f"{inner}\n\n{inspect.getsource(signal)}\n\n{journal}\n\n{outer}"
 
 
-def _make_journal(records, outcomes, rng):
+def _make_journal(records, outcomes, rng, *, signal=_signal):
     # With one posted/rejected alternative, inheritance is observable. A
     # later fork depends on a non-parent watch and contests two posted edits.
     def amendment(revision, mode, watch, actual, record, *, reject=False):
         divisor = rng.randrange(2, 8)
         return {"revision": revision, "mode": mode, "watch": watch, "divisor": divisor,
-                "remainder": (_signal(actual) + reject) % divisor, "record": record}
+                "remainder": (signal(actual) + reject) % divisor, "record": record}
 
     def event(identifier, parent, amendments):
         rng.shuffle(amendments)
@@ -87,9 +93,9 @@ def _make_journal(records, outcomes, rng):
     start, edited = outcomes[:2]
     diverging_watch = next(
         (candidate for candidate in range(2, 4)
-         if _signal(outcomes[candidate]) % 7 != _signal(edited) % 7), 2)
+         if signal(outcomes[candidate]) % 7 != signal(edited) % 7), 2)
     guard = {"revision": 8, "mode": "posted", "watch": 1, "divisor": 7,
-             "remainder": _signal(edited) % 7, "record": 3}
+             "remainder": signal(edited) % 7, "record": 3}
     events = [
         event(1, 0, [amendment(a, "draft", 0, start, 3),
                      amendment(b, "posted", 0, start, 1)]),
@@ -102,7 +108,7 @@ def _make_journal(records, outcomes, rng):
     ]
     snapshots = dict(enumerate(
         _journal({"records": records, "events": events, "queries": list(range(6))},
-                 lambda record: outcomes[records.index(record)])))
+                 lambda record: outcomes[records.index(record)], signal=signal)))
     for identifier in range(6, rng.randrange(8, 13)):
         parent, watch = rng.sample(sorted(snapshots), 2)
         replacement = rng.randrange(4)
@@ -130,7 +136,7 @@ def _make_journal(records, outcomes, rng):
     return {"records": records, "events": events, "queries": queries}
 
 
-def generate(seed):
+def generate(seed, *, signal=_signal, journal_contract=_JOURNAL):
     if type(seed) is not int:
         raise TypeError("seed must be an integer")
     mixed_seed = random.Random(f"NOEMA/v5/debugging/domain/{seed}").getrandbits(63)
@@ -161,25 +167,25 @@ def generate(seed):
             records = ([*public_records, domain._random_test(identifier, rng, slot)]
                        if slot < 3 else rng.sample(hidden_records, 4))
             rng.shuffle(records)
-            journal = _make_journal(records, [evaluate(record) for record in records], rng)
+            journal = _make_journal(records, [evaluate(record) for record in records], rng, signal=signal)
             (public if slot < 3 else hidden).append(journal)
-        public_expected = [_journal(entry, evaluate) for entry in public]
-        hidden_expected = [_journal(entry, evaluate) for entry in hidden]
+        public_expected = [_journal(entry, evaluate, signal=signal) for entry in public]
+        hidden_expected = [_journal(entry, evaluate, signal=signal) for entry in hidden]
         for offset in range(0, len(hidden), 5):
             if len(json.dumps({"tests": hidden[offset:offset+5]}, ensure_ascii=False).encode()) > 60_000:
                 raise ValueError(f"{identifier}: journal exceeds sandbox fixture capacity")
 
-        source = _extend_source(base["_reference_source"], correct_journal)
-        buggy = _extend_source(base["_buggy_source"], buggy_journal)
-        mutants = tuple(_extend_source(base["_reference_source"], correct_journal.replace(target, replacement, 1))
+        source = _extend_source(base["_reference_source"], correct_journal, signal)
+        buggy = _extend_source(base["_buggy_source"], buggy_journal, signal)
+        mutants = tuple(_extend_source(base["_reference_source"], correct_journal.replace(target, replacement, 1), signal)
                         for target, replacement in mutations)
-        mutants += tuple(_extend_source(mutant, correct_journal) for mutant in base["_negative_mutants"])
+        mutants += tuple(_extend_source(mutant, correct_journal, signal) for mutant in base["_negative_mutants"])
         examples = "\n".join(f"{json.dumps(entry, ensure_ascii=False)} -> {json.dumps(answer, ensure_ascii=False)}"
                              for entry, answer in zip(public, public_expected))
         cases.append({
             **base, "seed": seed, "version": "5.0", "max_tokens": 7500,
             "prompt": f"Python debugging task {identifier}: {base['title']}\n\n"
-                      f"Domain contract: {spec['description']}\n\n{_JOURNAL}\n\n"
+                      f"Domain contract: {spec['description']}\n\n{journal_contract}\n\n"
                       f"Buggy program:\n```python\n{buggy}```\nPublic examples:\n{examples}\n"
                       "Return the complete corrected Python source only. Use the standard library.",
             "metadata": {**base["metadata"], "task_type": "conditional_version_journal"},

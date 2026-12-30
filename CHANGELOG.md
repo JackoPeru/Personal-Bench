@@ -1,5 +1,11 @@
 # Changelog
 
+## Dataset v5.1
+
+- Scritti 40 nuovi problemi di ragionamento e programmazione con 15 famiglie di algoritmi e decisioni.
+- Aggiunta copertura differenziale alle 15 prove di debugging. Le condizioni dei registri includono segnali da testo, numeri e booleani.
+- Aggiunto un comando di calibrazione offline su coppie di report reali con copertura completa.
+
 ## Dataset v5.0
 
 - Composizione con decisioni condizionali in tutte le sette categorie e nuovi verificatori deterministici per gli stessi 100 ID.
