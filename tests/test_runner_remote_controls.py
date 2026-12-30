@@ -115,7 +115,8 @@ async def _launch_child(tmp_path, run_id, mode="slow"):
         cwd=str(repo),
     )
     try:
-        await _until(lambda: entered.exists())
+        # Include the cold catalog generation in the child's startup allowance.
+        await _until(lambda: entered.exists() or child.returncode is not None, timeout=30)
         assert child.returncode is None, await child.stderr.read()
         return child, release
     except BaseException:

@@ -387,8 +387,12 @@ def run_python(code: str, cases: list[dict], timeout: int = 3,
             # unprivileged container UID 65534 must traverse this read-only
             # bind mount.  Nothing private (inputs/oracles) is stored here.
             os.chmod(folder, 0o755)
-            Path(folder, "answer.py").write_text(code, encoding="utf-8")
-            Path(folder, "harness.py").write_text(_HARNESS, encoding="utf-8")
+            for filename, contents in (("answer.py", code), ("harness.py", _HARNESS)):
+                path = Path(folder, filename)
+                path.write_text(contents, encoding="utf-8")
+                # The container's nobody user must be able to read both files,
+                # including on hosts with a restrictive umask.
+                path.chmod(0o644)
             for case in cases:
                 if _cancelled():
                     return _cancel_result(len(cases))

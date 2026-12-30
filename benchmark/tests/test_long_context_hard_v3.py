@@ -478,15 +478,21 @@ def independent_rank(index, answer, rows, original, question):
     return (answer,)
 
 
-def independent_replay(prompt, business, applied, index, *, static=False, reverse=False):
+def independent_replay(prompt, business, applied, index, *, static=False, reverse=False, reset_fork=False):
     raw = archive_rows(prompt)
     scope = capture(r"V4 COUNTERFACTUAL REPLAY \(scope (REPLAY\d+)\)", prompt)
     rules = {r["rule"]: r for r in matching(raw, "V3_RULE") if r["rule"] in applied}
     targets = {r["rule"]: r["v3_row"] for r in matching(raw, "V3_RULE_TARGET")}
     original = {r["v3_row"]: r for r in business}
     results, traces, rankings = {}, {}, []
-    for plan in ("A", "B"):
-        state = {k: dict(v) for k, v in original.items()}
+    fork = "Then evaluate contingency C." in prompt
+    parent = None
+    snapshots = {}
+    for plan in ("A", "B", "C") if fork else ("A", "B"):
+        if plan == "C":
+            parent = min(rankings)[1]
+        opening = snapshots[parent] if plan == "C" and not reset_fork else original
+        state = {k: dict(v) for k, v in opening.items()}
         grouped = {}
         for step in matching(raw, "V4_STEP", scope=scope, plan=plan, state="posted"):
             grouped.setdefault(int(step["step"]), []).append(step)
@@ -507,6 +513,7 @@ def independent_replay(prompt, business, applied, index, *, static=False, revers
                 chosen[step] = [entry["rule"], entry["action"]]
                 break
         traces[plan] = [chosen[step] for step in sorted(chosen)]
+        snapshots[plan] = state
         rows = list(state.values())
         try:
             if index == 2 and any(
@@ -523,7 +530,10 @@ def independent_replay(prompt, business, applied, index, *, static=False, revers
         rankings.append((rank, plan))
     if not rankings:
         raise ValueError("No valid plan")
-    return {"plans": results, "traces": traces, "winner": min(rankings)[1]}
+    result = {"plans": results, "traces": traces, "winner": min(rankings)[1]}
+    if fork:
+        result["parent"] = parent
+    return result
 
 
 def independent_answer(

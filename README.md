@@ -2,9 +2,9 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
-**NOEMA-100 v4.0** mantiene 100 prove nelle sette categorie. Richiede di ottimizzare decisioni sotto scenari alternativi, ricostruire lo stato da prove distribuite e correggere programmi con difetti interagenti. Le simulazioni agentiche introducono un imprevisto visibile solo durante l'esecuzione.
+**NOEMA-100 v5.0** mantiene 100 prove nelle sette categorie. La nuova versione richiede decisioni con recupero sotto scenari avversi, implementazioni che rispettano vincoli congiunti, verifiche su registri condizionali e simulazioni che rivelano nuovi dati dopo l'esecuzione di azioni valide.
 
-**I punteggi v4 e v3 non sono direttamente confrontabili.** Per misurare la difficoltà empirica, ripeti il benchmark sullo stesso modello e registra copertura, punteggi per categoria e condizioni del run. Trovi le regole nel [protocollo](docs/BENCHMARK_PROTOCOL.md). Il [manifest v3.0](benchmark/manifests/noema-v3.0-seed100.json) corrisponde al commit `b5e94a6`. La [metodologia v3.0](docs/NOEMA_V3_EXPERT_HARDNESS.md) e l'[archivio v2.0](benchmark/archives/noema-v2.0-seed100/) documentano le versioni precedenti.
+Il **40–45%** è l'obiettivo empirico per i modelli che ottengono il 90–95% sulla v4. La verifica richiede gli stessi modelli con copertura completa su entrambe le versioni. Il [protocollo](docs/BENCHMARK_PROTOCOL.md#calibrazione-v4-v5) descrive le condizioni per misurare il divario. Il [manifest v4.0](benchmark/manifests/noema-v4.0-seed100.json) corrisponde al checkout `6115424`. La [metodologia v3.0](docs/NOEMA_V3_EXPERT_HARDNESS.md) e l'[archivio v2.0](benchmark/archives/noema-v2.0-seed100/) documentano le versioni precedenti.
 
 Il software mantiene versione `0.1.0`. La valutazione è locale. Un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
 

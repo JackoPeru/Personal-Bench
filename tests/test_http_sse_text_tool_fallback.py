@@ -13,6 +13,7 @@ from threading import Lock, Thread
 import pytest
 
 from backend.core import runner_runtime
+from backend.core.catalog import generate_catalog
 from backend.core.resource_lock import resource_lease
 from backend.storage.db import Store
 from benchmark import agentic
@@ -21,7 +22,7 @@ from benchmark import agentic
 @pytest.mark.parametrize("ids", [("A02", "A04", "A06")])
 def test_native_sse_json_text_matches_json_protocol_for_three_agentic_cases(
         ids, tmp_path, monkeypatch):
-    cases = {c["id"]: c for c in agentic.generate(100) if c["id"] in ids}
+    cases = {c["id"]: c for c in generate_catalog(100) if c["id"] in ids}
     assert set(cases) == set(ids)
     by_prompt = {c["prompt"]: c["id"] for c in cases.values()}
     plans = {id_: agentic.reference_plan(case) for id_, case in cases.items()}

@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "4.0"
+DATASET_VERSION = "5.0"
+_V5_MODULES = frozenset({"reasoning", "programming", "debugging", "agentic", "reliability", "instruction_following"})
 MODULES = (
     ("reasoning", "R", 20),
     ("programming", "P", 20),
@@ -58,12 +59,17 @@ def _json_output_limit_violation(response: str) -> str | None:
     return None
 
 
+def _module(category: str, version: str):
+    prefix = "benchmark.v5" if version == "5.0" and category in _V5_MODULES else "benchmark"
+    return import_module(f"{prefix}.{category}")
+
+
 @lru_cache(maxsize=12)
 def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
     tests: list[dict[str, Any]] = []
     for category, prefix, count in MODULES:
-        module = import_module(f"benchmark.{category}")
-        batch = module.generate(seed)
+        module = _module(category, DATASET_VERSION)
+        batch = module.generate(seed, v5=True) if category == "long_context" else module.generate(seed)
         expected = [f"{prefix}{i:02d}" for i in range(1, count + 1)]
         actual = [t["id"] for t in batch]
         if actual != expected:
@@ -108,9 +114,17 @@ def source_hashes() -> dict[str, str]:
             raise ValueError(f"Cannot fingerprint {category}")
         with open(path, "rb") as file:
             result[category] = sha256(file.read()).hexdigest()
+        if category in _V5_MODULES:
+            source = _module(category, DATASET_VERSION).__file__
+            if not source:
+                raise ValueError(f"Cannot fingerprint v5 {category}")
+            result[f"{category}_v5"] = sha256(Path(source).read_bytes()).hexdigest()
     sandbox_source = Path(__file__).resolve().parents[2] / "sandbox" / "runner.py"
     if sandbox_source.is_file():
         result["sandbox_runner"] = sha256(sandbox_source.read_bytes()).hexdigest()
+    sandbox_runtime = sandbox_source.with_name("runner_runtime.py")
+    if sandbox_runtime.is_file():
+        result["sandbox_runtime"] = sha256(sandbox_runtime.read_bytes()).hexdigest()
     for key, source in {
         "catalog_assembly": Path(__file__),
         "scoring_engine": Path(__file__).with_name("scoring.py"),
@@ -137,7 +151,7 @@ def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
         if violation:
             return {"score": 0.0, "status": "invalid", "details": violation}
     try:
-        output = import_module(f"benchmark.{category}").grade(case, response)
+        output = _module(category, case.get("version", DATASET_VERSION)).grade(case, response)
         score, status = output.get("score"), output.get("status", "graded")
         # Invalid model output is an objectively evaluated failure. Preserve its
         # distinct status while recording a zero (unlike unsupported/benchmark errors).
@@ -157,7 +171,7 @@ def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
 
 
 def reference_answer(case: dict[str, Any]) -> str:
-    return str(import_module(f"benchmark.{case['category']}").reference(case))
+    return str(_module(case["category"], case.get("version", DATASET_VERSION)).reference(case))
 
 
 def estimate_tokens(text: str) -> int:

@@ -186,7 +186,7 @@ def _run_candidate(source: str, cases: list[dict[str, str]], timeout: int) -> di
     return result
 
 
-def grade(case: dict[str, Any], response: str) -> dict[str, Any]:
+def grade(case: dict[str, Any], response: str, *, include_public: bool = True) -> dict[str, Any]:
     """Grade observable behavior on public and seeded hidden regression cases.
 
     No textual matching, judge model, or direct execution of candidate code.
@@ -195,13 +195,12 @@ def grade(case: dict[str, Any], response: str) -> dict[str, Any]:
     if source is None:
         return {"score": 0.0, "status": "invalid",
                 "details": "Submit valid complete Python source defining solve(data: str) -> str."}
-    tests = case["_public_tests"] + case["_hidden_tests"]
-    expected = case["_public_expected"] + case["_hidden_expected"]
+    hidden = case["_hidden_tests"]
+    expected = case["_hidden_expected"]
     # One sandbox per group; tests remain behavior-based and groups retain
     # partial credit without launching 26 containers for each task.
-    groups = [(tests[:_PUBLIC_TESTS], expected[:_PUBLIC_TESTS])]
-    groups.extend((tests[i:i + 5], expected[i:i + 5])
-                  for i in range(_PUBLIC_TESTS, len(tests), 5))
+    groups = [(case["_public_tests"], case["_public_expected"])] if include_public else []
+    groups.extend((hidden[i:i + 5], expected[i:i + 5]) for i in range(0, len(hidden), 5))
     cases = [
         {"input": json.dumps({"tests": inputs}, ensure_ascii=False, separators=(",", ":")),
          "expected": json.dumps(outputs, sort_keys=True, ensure_ascii=False, separators=(",", ":"))}

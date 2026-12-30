@@ -944,11 +944,18 @@ def _v4_replay(index: int, facts: list[dict[str, Any]], params: dict[str, Any]) 
     rules_by_id = {r["rule"]: r for r in rules}
     original = [dict(r) for r in facts if not r["kind"].startswith((_V3_PREFIX, _V4_PREFIX))]
     clean_params = {k: v for k, v in params.items()
-                    if k not in ("proof_cutoff", "v3_scope", "v3_cutoff", "v4_scope")}
+                    if k not in ("proof_cutoff", "v3_scope", "v3_cutoff", "v4_scope", "v5_fork")}
     outcomes = []
     results, traces = {}, {}
-    for plan in ("A", "B"):
-        state = [dict(r) for r in original]
+    states = {}
+    forked = "v5_fork" in params
+    parent = None
+    for plan in ("A", "B", "C") if forked else ("A", "B"):
+        if plan == "C":
+            if not outcomes:
+                raise ValueError("No valid parent for the contingency plan")
+            parent = min(outcomes, key=lambda item: (item[0], item[1]))[1]
+        state = [dict(r) for r in (states[parent] if plan == "C" else original)]
         by_row = {r["v3_row"]: r for r in state}
         before = {r["v3_row"]: r for r in original}
         steps: dict[int, list[dict[str, Any]]] = {}
@@ -974,6 +981,7 @@ def _v4_replay(index: int, facts: list[dict[str, Any]], params: dict[str, Any]) 
                 break
             trace.append(chosen)
         traces[plan] = trace
+        states[plan] = state
         try:
             if index == 2 and any(
                 (r["action"] == "set") == (r["config"] == "NONE")
@@ -989,8 +997,11 @@ def _v4_replay(index: int, facts: list[dict[str, Any]], params: dict[str, Any]) 
         outcomes.append((rank, plan, answer))
     if not outcomes:
         raise ValueError("No valid v4 proposal")
-    return {"plans": results, "traces": traces,
-            "winner": min(outcomes, key=lambda item: (item[0], item[1]))[1]}
+    result = {"plans": results, "traces": traces,
+              "winner": min(outcomes, key=lambda item: (item[0], item[1]))[1]}
+    if forked:
+        result["parent"] = parent
+    return result
 
 
 def _v4_competing_plans(
@@ -1134,6 +1145,49 @@ def _v4_competing_plans(
     )
     rng.shuffle(steps)
     return question, facts + steps, {**params, "v4_scope": scope}
+
+
+def _fork_contingency(instruction, facts, params, rng):
+    """Select the winning primary plan before applying an independent repair log."""
+    posted = [row for row in facts if row["kind"] == "V4_STEP" and row["state"] == "posted"]
+    targets, rules = _v3_authorized_rules(facts, params["v3_scope"], params["v3_cutoff"])
+    original = {row["v3_row"]: row for row in facts if "v3_row" in row
+                and not row["kind"].startswith((_V3_PREFIX, _V4_PREFIX))}
+    steps, queried = [], set()
+    for rule in sorted(rules, key=lambda row: row["rule"]):
+        row_id, field = targets[rule["rule"]], rule["field"]
+        address = (row_id, field)
+        if address in queried:
+            continue
+        queried.add(address)
+        steps.append(_r("V4_STEP", scope=params["v4_scope"], plan="C", step=len(steps) + 1,
+                        guard_row=row_id, guard_field=field, guard_value=original[row_id][field],
+                        revision=1, state="posted", relation="ne", rule=rule["rule"], action="apply"))
+    # After the entry checks, contest changes from both provisional branches
+    # against the inherited state and any earlier contingency writes.
+    source_steps = sorted({row["step"] for row in posted})
+    for position, old_step in enumerate(source_steps, len(steps) + 1):
+        candidates = [row for row in posted if row["step"] == old_step]
+        sources = ["A", "B"]
+        rng.shuffle(sources)
+        for row in candidates:
+            steps.append({**row, "plan": "C", "step": position,
+                          "revision": 2 * row["revision"] + sources.index(row["plan"])})
+    instruction = instruction[:instruction.index("If tied, choose A before B.")]
+    instruction += (
+        "Tie-break by plan name. First report the better valid plan among A and B as parent. "
+        "Then evaluate contingency C. Begin with a copy of the COMPLETE FINAL state "
+        "of parent, retaining all prior writes. Process the posted C steps with the same "
+        "revision, authorization and current-state guard rules. The value used by action=restore "
+        "always comes from the authenticated business records BEFORE A, B and C, even in C. "
+        "The trace for C contains only its own steps. Finally choose winner from all valid "
+        "plans A, B and C by the same ranking and tie-break. An invalid plan's business result "
+        "is the string INVALID; still report its trace. "
+        'Return {"answer":{"plans":{"A":value,"B":value,"C":value},'
+        '"traces":{"A":[entry],"B":[entry],"C":[entry]},"parent":"A or B","winner":"A, B or C"}}. '
+        "The value uses the original business response shape."
+    )
+    return instruction, facts + steps, {**params, "v5_fork": True}
 
 
 def _make_task(index: int, rng: random.Random) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
@@ -1981,13 +2035,14 @@ def _render_archive(
     return "".join(lines), count
 
 
-def generate(seed: int) -> list[dict[str, Any]]:
+def generate(seed: int, *, v5: bool = False) -> list[dict[str, Any]]:
     """Produce exactly L01-L15; same seed gives byte-for-byte stable prompts."""
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise TypeError("seed must be an integer")
     cases = []
+    variant = ":v5" if v5 else ""
     for index, target_tokens in enumerate(_SIZES, 1):
-        rng = random.Random(f"NOEMA:L{index:02d}:seed:{seed}")
+        rng = random.Random(f"NOEMA:L{index:02d}:seed:{seed}{variant}")
         instruction, canonical, params = _make_task(index, rng)
         v3_rng = random.Random(f"NOEMA:L{index:02d}:seed:{seed}:domain-v3")
         instruction, canonical, params = _v3_competing_rule_ledger(
@@ -1997,6 +2052,9 @@ def generate(seed: int) -> list[dict[str, Any]]:
         instruction, canonical, params = _v4_competing_plans(
             index, instruction, canonical, params, replay_rng
         )
+        if v5:
+            fork_rng = random.Random(f"NOEMA:L{index:02d}:seed:{seed}:contingency-v5")
+            instruction, canonical, params = _fork_contingency(instruction, canonical, params, fork_rng)
         # The expected answer is derived solely from the structured domain
         # facts plus trusted time-dependent rule rows, before rendering.
         original_answer = _solve(index, canonical, params)
@@ -2032,10 +2090,10 @@ def generate(seed: int) -> list[dict[str, Any]]:
             "title": _TITLES[index - 1],
             "category": "long_context",
             "difficulty": "expert",
-            "version": "4.0",
+            "version": "5.0" if v5 else "4.0",
             "seed": seed,
             "prompt": prompt,
-            "max_tokens": 256,
+            "max_tokens": 4096 if v5 else 256,
             "timeout": (240 if target_tokens == 8000 else
                         420 if target_tokens == 16000 else
                         720 if target_tokens == 32000 else 1200),
@@ -2044,7 +2102,8 @@ def generate(seed: int) -> list[dict[str, Any]]:
                 "document_chars": len(prompt),
                 "archive_entries": entries,
                 "reasoning_pattern": (
-                    "counterfactual replay + cross-authority amendment/revocation + independent "
+                    ("adaptive contingency fork + " if v5 else "")
+                    + "counterfactual replay + cross-authority amendment/revocation + independent "
                     "two-chain source provenance + " + _PATTERNS[index - 1]
                 ),
                 "response_format": "json_answer",
@@ -2088,6 +2147,16 @@ def _score_answer(actual: Any, expected: Any) -> float:
         # the same elements in a different order must not earn full credit.
         return (round(0.8 * 2 * precision * recall / (precision + recall), 4)
                 if matched else 0.0)
+    if isinstance(expected, dict) and "parent" in expected:
+        boards = ("A", "B", "C")
+        if (not isinstance(actual, dict) or set(actual) != set(expected) or
+                any(not isinstance(actual[k], dict) or set(actual[k]) != set(boards)
+                    for k in ("plans", "traces"))):
+            return 0.0
+        # Count explicitly requested state and trace per plan plus both decisions.
+        return round(sum(_same_json(actual[k][p], expected[k][p])
+                         for k in ("plans", "traces") for p in boards) / 8
+                     + sum(_same_json(actual[k], expected[k]) for k in ("parent", "winner")) / 8, 4)
     if isinstance(expected, dict) and set(expected) == {"plans", "traces", "winner"}:
         if (not isinstance(actual, dict) or set(actual) != set(expected) or
                 any(not isinstance(actual[k], dict) or set(actual[k]) != {"A", "B"}

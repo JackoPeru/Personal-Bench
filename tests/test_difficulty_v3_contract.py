@@ -1,4 +1,4 @@
-"""Release contract for the expert NOEMA-100 v4.0 catalog.
+"""Release contract for the expert NOEMA-100 v5.0 catalog.
 
 This is not a model-capability claim. It checks the authored dataset: all 100
 case IDs, fully versioned prompts, deterministic private oracles, historical
@@ -13,7 +13,7 @@ from collections import Counter
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import sys
 
 import pytest
@@ -40,12 +40,12 @@ def test_historical_v2_dataset_archived_byte_exact():
     assert snapshot["dataset_hash"] == FROZEN_V2_HASH
     assert len(snapshot["files"]) == 13
     for entry in snapshot["files"]:
-        path = ARCHIVE / entry["path"]
+        path = ARCHIVE.joinpath(*PureWindowsPath(entry["path"]).parts)
         assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], entry["path"]
     legacy_tests = json.loads((ARCHIVE / "legacy-tests-integrity.json").read_text(encoding="utf-8-sig"))
     assert len(legacy_tests) >= 50
     for item in legacy_tests:
-        snapshot = ROOT / item["archive"]
+        snapshot = ROOT.joinpath(*PureWindowsPath(item["archive"]).parts)
         assert snapshot.is_file(), item["archive"]
         assert hashlib.sha256(snapshot.read_bytes()).hexdigest() == item["sha256"]
 
@@ -86,11 +86,11 @@ def test_historical_v2_dataset_can_be_recomputed_from_archived_oracles():
     assert digest == FROZEN_V2_HASH
 
 
-def test_v4_manifest_matches_every_executable_source():
+def test_v5_manifest_matches_every_executable_source():
     manifest = json.loads((ROOT / "benchmark" / "manifest.json").read_text(encoding="utf-8"))
-    snapshot = ROOT / "benchmark" / "manifests" / "noema-v4.0-seed100.json"
+    snapshot = ROOT / "benchmark" / "manifests" / "noema-v5.0-seed100.json"
     assert manifest == json.loads(snapshot.read_text(encoding="utf-8"))
-    assert DATASET_VERSION == "4.0"
+    assert DATASET_VERSION == "5.0"
     assert manifest["dataset_version"] == DATASET_VERSION
     assert manifest["sha256"] == catalog_hash(100)
     assert manifest["sha256"] != FROZEN_V2_HASH
@@ -101,6 +101,7 @@ def test_v4_manifest_matches_every_executable_source():
 @pytest.mark.parametrize(("version", "digest"), [
     ("2.0", FROZEN_V2_HASH),
     ("3.0", "60a98cbacee04e1a11cb26d8caa253a2adfabac2f38ceb017533735f0a3267ef"),
+    ("4.0", "c0e8729c26518916ec2f0faa891ebea1e8f79d9a56cc602f6c1b51e7be8dc75e"),
 ])
 def test_historical_runs_are_not_comparable_even_with_matching_seed(version, digest):
     from backend.core.scoring_runtime import compare_manifests
@@ -110,14 +111,14 @@ def test_historical_runs_are_not_comparable_even_with_matching_seed(version, dig
     old = {"dataset_version": version, "dataset_hash": digest,
            "seed": 100, "test_ids": [f"{prefix}{i:02d}" for _, prefix, n in MODULES
                                        for i in range(1, n + 1)], "repeats": 1}
-    new = {**old, "dataset_version": "4.0", "dataset_hash": catalog_hash(100)}
+    new = {**old, "dataset_version": DATASET_VERSION, "dataset_hash": catalog_hash(100)}
     compared = compare_manifests(old, new)
     assert compared["comparable"] is False
     assert "dataset_version" in compared["differences"]
     assert "dataset_hash" in compared["differences"]
 
 
-def test_every_v4_case_changes_the_v3_prompt_and_reference():
+def test_every_v5_case_changes_the_v3_prompt_and_reference():
     # SHA-256 of the UTF-8 prompt and reference from b5e94a6 (dataset v3.0).
     path = ROOT / "benchmark/archives/noema-v3.0-seed100/fingerprints.json"
     previous = json.loads(path.read_text(encoding="utf-8"))
@@ -129,7 +130,20 @@ def test_every_v4_case_changes_the_v3_prompt_and_reference():
         assert hashlib.sha256(reference_answer(case).encode()).hexdigest() != reference, case["id"]
 
 
-def test_every_v4_case_differs_from_its_archived_v2_prompt():
+def test_all_100_v5_tasks_change_the_v4_prompt_and_reference():
+    from importlib import import_module
+
+    previous = {case["id"]: case for category, _, _ in MODULES
+                for case in import_module(f"benchmark.{category}").generate(100)}
+    cases = generate_catalog(100)
+    assert set(previous) == {case["id"] for case in cases}
+    for case in cases:
+        original = previous[case["id"]]
+        assert case["prompt"] != original["prompt"], case["id"]
+        assert reference_answer(case) != reference_answer(original), case["id"]
+
+
+def test_every_v5_case_differs_from_its_archived_v2_prompt():
     old = json.loads((ARCHIVE / "public-fingerprints-seed100.json").read_text(encoding="utf-8"))
     archived = {entry["id"]: entry for entries in old.values() for entry in entries}
     cases = generate_catalog(100)
@@ -137,7 +151,7 @@ def test_every_v4_case_differs_from_its_archived_v2_prompt():
     for case in cases:
         public = public_case(case)
         assert case["id"] in archived
-        assert public["version"] == "4.0", case["id"]
+        assert public["version"] == "5.0", case["id"]
         assert public["difficulty"] in {"expert", "very_hard"}, case["id"]
         assert hashlib.sha256(public["prompt"].encode("utf-8")).hexdigest() != archived[case["id"]]["prompt_sha256"], case["id"]
         assert public["category"] == case["category"]
@@ -153,7 +167,7 @@ def test_every_v4_case_differs_from_its_archived_v2_prompt():
 
 
 @pytest.mark.parametrize("seed", [0, 42, 100, 2027, 99173])
-def test_v4_reference_oracles_and_nontrivial_negative_baseline(seed: int):
+def test_v5_reference_oracles_and_nontrivial_negative_baseline(seed: int):
     catalog = generate_catalog(seed)
     assert len(catalog) == 100
     assert len({c["id"] for c in catalog}) == 100
@@ -164,7 +178,7 @@ def test_v4_reference_oracles_and_nontrivial_negative_baseline(seed: int):
         for n in range(1, count + 1)
     ]
     for case in catalog:
-        assert case["version"] == "4.0", (seed, case["id"])
+        assert case["version"] == "5.0", (seed, case["id"])
         reference = reference_answer(case)
         assert isinstance(reference, str) and reference.strip(), (seed, case["id"])
         if case["category"] in {"programming", "debugging"}:
@@ -176,11 +190,11 @@ def test_v4_reference_oracles_and_nontrivial_negative_baseline(seed: int):
             correct = grade_case(case, reference)
             assert correct["status"] == "graded", (seed, case["id"], correct)
             assert correct["score"] == pytest.approx(1.0), (seed, case["id"], correct)
-            wrong = grade_case(case, "NOEMA_INCORRECT_OUTPUT_V4")
+            wrong = grade_case(case, "NOEMA_INCORRECT_OUTPUT_V5")
             assert wrong["score"] is not None and wrong["score"] < 1, (seed, case["id"], wrong)
 
 
-def test_seeded_v4_public_data_changes_with_seed():
+def test_seeded_v5_public_data_changes_with_seed():
     first = generate_catalog(100)
     second = generate_catalog(101)
     assert [entry["id"] for entry in first] == [entry["id"] for entry in second]

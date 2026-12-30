@@ -171,7 +171,9 @@ async def test_crossprocess_cancel_before_terminal_commit_wins(tmp_path, monkeyp
             cwd=str(repo), stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        for _ in range(300):
+        # A fresh child verifies the full v5 catalog before reaching the gate.
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
             if marker.exists():
                 break
             if child.returncode is not None:

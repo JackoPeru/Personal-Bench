@@ -427,7 +427,7 @@ def _public_oracle(
 
 
 def _hard_case(seed: int, number: int, attempt: int = 0,
-               desired: str | None = None) -> dict[str, Any]:
+               desired: str | None = None, *, dossier: bool = False):
     title, fields = _SCENARIOS[number - 1]
     rng = random.Random(f"NOEMA-100/reliability/4.0/{seed}/{number}/{attempt}")
     order = list(fields)
@@ -461,7 +461,7 @@ def _hard_case(seed: int, number: int, attempt: int = 0,
         else:
             if attempt >= 63:
                 raise AssertionError(f"Unable to sample nonzero F{number:02d} for seed={seed}")
-            return _hard_case(seed, number, attempt + 1, desired)
+            return _hard_case(seed, number, attempt + 1, desired, dossier=dossier)
 
     measures: list[dict[str, Any]] = []
 
@@ -616,7 +616,7 @@ def _hard_case(seed: int, number: int, attempt: int = 0,
     if selected[0] != mode:
         if attempt >= 63:
             raise AssertionError(f"Unable to generate {mode} for seed={seed}, F{number:02d}")
-        return _hard_case(seed, number, attempt + 1, mode)
+        return _hard_case(seed, number, attempt + 1, mode, dossier=dossier)
 
     measure_lines = [
         "M{:02d} | campo={} | valore={} | livello={} | revisione={} "
@@ -681,7 +681,12 @@ def _hard_case(seed: int, number: int, attempt: int = 0,
         + "\n\nCONTROLLI (ordine non significativo):\n"
         + "\n".join(control_lines)
     )
-    return _make(seed, number, title, task, selected[1], selected[0], selected[2])
+    case = _make(seed, number, title, task, selected[1], selected[0], selected[2])
+    if not dossier:
+        return case
+    return case, {"measures": measures, "controls": controls, "fields": fields, "values": values,
+                  "scope": scope, "snapshot": snapshot, "order": order, "odds": odds,
+                  "signal_offsets": signal_offsets, "disputed_anchor": disputed_anchor}
 
 
 def generate(seed: int) -> list[dict[str, Any]]:

@@ -1,5 +1,12 @@
 # Changelog
 
+## Dataset v5.0
+
+- Composizione con decisioni condizionali in tutte le sette categorie e nuovi verificatori deterministici per gli stessi 100 ID.
+- Portafogli con recupero sotto vincoli, debugging di registri ramificati e fasi agentiche di recupero e custodia. Ricorsi, diramazioni e transazioni atomiche cambiano le evidenze e lo stato delle prove testuali.
+- La sandbox rende leggibili al processo isolato i due file di esecuzione anche con umask restrittiva.
+- Il protocollo descrive come misurare sui modelli reali il target del 40–45%.
+
 ## Dataset v2.0 (2026-11-18) — revisione difficoltà HARD
 
 - Revisione sostanziale di tutti i 100 test dopo la saturazione osservata sui 65 eseguibili senza Docker: ragionamento combinatorio e composizionale, coding con specifiche e hidden più avversari, debugging multi-difetto, agentic stato/operazioni dipendenti, long context con prova incrociata delle fonti, reliability epistemica e instruction following a più vincoli.

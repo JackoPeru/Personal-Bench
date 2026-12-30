@@ -1894,6 +1894,12 @@ def grade(case: dict, response: str) -> dict:
                 "details": "Invalid or incomplete reasoning case"}
     if not isinstance(response, str):
         return {"score": 0.0, "status": "invalid", "details": "Response is not text"}
+    # Full-catalog grading applies the same boundary before calling this parser.
+    # Keep direct category grading deterministic across Python JSON decoders.
+    from backend.core.catalog import _json_output_limit_violation
+    violation = _json_output_limit_violation(response)
+    if violation:
+        return {"score": 0.0, "status": "invalid", "details": violation}
     raw = response.strip()
     try:
         parsed = json.loads(

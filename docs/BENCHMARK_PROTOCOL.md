@@ -1,18 +1,20 @@
-# Protocollo NOEMA-100 Dataset v4.0
+# Protocollo NOEMA-100 Dataset v5.0
 
 ## Catalogo e isolamento degli oracoli
 
-Il catalogo contiene esattamente 100 casi: R01–R20 (20), P01–P20 (20), D01–D15 (15), A01–A15 (15), L01–L15 (15), F01–F10 (10), I01–I05 (5). Ogni categoria implementa `generate(seed)`, `reference(case)`, `grade(case,response)`. Il dataset v4.0 mantiene gli ID per tracciare la copertura. Ogni confronto di punteggi richiede la stessa versione e lo stesso hash.
+La v5.0 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Il catalogo seleziona i generatori e verificatori della versione corrente. La versione e l'hash del dataset identificano una coorte di risultati.
 
-R01–R20 richiedono anche di analizzare una variazione del problema. Per esempio, in R02 si calcolano i costi minimi di due scenari di domanda e si sceglie un unico turno di lavoro che minimizzi lo scarto peggiore dai due minimi. Nelle prove F01–F10 il modello deve documentare perché i dati consentono una risposta univoca, lasciano più possibilità o risultano incompatibili.
+| Categoria | Operazioni richieste dalla v5 |
+|---|---|
+| Ragionamento | Risolvere tre istanze e scegliere una coppia che rimanga ammissibile sotto guasti diversi. L'assegnazione delle squadre può cambiare per guasto. Il verificatore valuta i tre risultati di dominio e il piano completo. |
+| Programmazione | Calcolare i risultati dei singoli job, derivarne i costi e ottimizzare un portafoglio. Dopo un guasto si deve riottimizzare rispettando limiti sulle sostituzioni. Ogni input verifica entrambe le soluzioni, i pareggi e i risultati associati. |
+| Debugging | Correggere il codice di dominio e il registro delle versioni ramificate. Le condizioni leggono risultati di versioni precedenti e determinano quale modifica applicare. Il punteggio usa i 23 registri privati raggruppati in cinque esecuzioni. |
+| Agentic | Selezionare permesso, finestra e piano, poi risolvere la logistica del recupero e il passaggio di custodia. I dati dei due passaggi compaiono dopo la riconciliazione e dopo il completamento operativo. Il limite è di 18 turni e il verificatore legge lo stato simulato. |
+| Contesto lungo | Ricostruire le fonti valide, applicare due piani e scegliere da quale stato finale far partire il terzo. Ogni ripristino usa il valore d'archivio originario. Il verificatore valuta tre esiti, tre tracce, la scelta del piano di partenza e la scelta finale. Le fasce nominali sono 8k, 16k, 32k e 64k token. |
+| Reliability | Risolvere lo stesso quesito prima e dopo aver deliberato le istanze secondo revisione, data e quorum. Ogni pannello valuta risposta, stato, evidenza e Brier score. Il report riporta la media del Brier score dei pannelli validi. |
+| Instruction following | Applicare due piani e usare il migliore come stato di partenza per transazioni atomiche con vincoli pre e post modifica. Il verificatore valuta i tre risultati, il registro delle transazioni e le due scelte. |
 
-L01–L15 mantengono le fasce nominali da 8k a 64k token. Il modello ricostruisce le fonti valide alla data indicata e applica due piani su copie indipendenti. Per ciascun piano deve indicare la regola e l'azione selezionate a ogni passo, oppure `null` se nessuna regola è applicabile. Ogni esito vale il 20%, ogni sequenza esatta vale il 20% e la scelta del piano vincente vale il restante 20%.
-
-Anche I01–I05 richiedono due esiti. Il valutatore assegna il 40% alla correttezza strutturale e dei valori, il 40% alle differenze corrette tra i due piani e il 20% alla scelta finale.
-
-Nelle simulazioni A01–A15 il modello deve scegliere una combinazione ammissibile di permesso, finestra e piano che minimizzi l'impatto nel caso peggiore. A metà lavoro lo strumento restituisce un incidente. Il modello deve selezionare due squadre di zone diverse che coprano le competenze richieste, ottimizzando tempo e costo, e riconciliare il registro. Il limite è di 15 turni. La verifica usa lo stato simulato.
-
-Per P01–P20 e D01–D15 il timeout predefinito della richiesta al modello è 600 secondi. Il limite di esecuzione nella sandbox è rispettivamente di 6 e 8 secondi. Gli override del tempo di generazione agiscono sulla richiesta al modello. Ogni prova P contiene 20 input privati. Il generatore limita a cinque le occorrenze della stessa risposta attesa per evitare che una costante risolva la maggioranza degli input.
+Per P01–P20 e D01–D15 il timeout predefinito della richiesta al modello è 600 secondi. Il limite per esecuzione nella sandbox è rispettivamente di 6 e 8 secondi. Ogni prova P contiene 20 input privati. Gli esempi pubblici documentano il contratto. La sandbox isola ogni input valutato e conserva la risposta attesa sul processo host.
 
 Ogni caso include ID stabile, titolo, difficoltà, versione, seed, prompt, token budget, timeout, criteri/metadati e oracoli privati. La serializzazione pubblica usa un elenco esplicito di chiavi ammesse. Le prove di programmazione e debugging includono esempi pubblici e test nascosti. Le simulazioni agentiche verificano lo stato finale.
 
@@ -43,6 +45,16 @@ Il report JSON espone in `summary.compaction` il numero di compattazioni riuscit
 Un manifest per run registra snapshot modello, versione e hash dataset, seed, test IDs, ripetizioni, temperatura, limiti di token e timeout, protocollo agentico e fingerprint della configurazione modello. Il run ripreso utilizza il manifest originale. I campioni sono univoci per `(run_id,test_id,repetition)` in SQLite; i completamenti già registrati non vengono duplicati.
 
 Due run sono direttamente comparabili solo se coincidono versione/hash dataset, ID previsti, seed, ripetizioni, temperatura, token budget, timeout e protocollo strumenti, insieme alle condizioni pertinenti di engine, quantizzazione, hardware e finestra di contesto. Le varianti con condizioni diverse restano consultabili e affiancabili, ma il confronto indica `comparable=false`. Il benchmark non equipara automaticamente il tool calling nativo al protocollo JSON.
+
+## Calibrazione v4–v5
+
+L'obiettivo empirico è osservare il 40–45% sulla v5 per sistemi che raggiungono il 90–95% sulla v4. Per misurarlo, usa la v4 dal commit `6115424` e la v5 dai rispettivi checkout, con lo stesso modello, engine, quantizzazione, hardware, finestra di contesto e protocollo strumenti. In ciascun checkout usa il modello configurato per quel sistema:
+
+```bash
+noema run --model MODEL_UUID --suite full --repeats 3 --seed 100 --temperature 0
+```
+
+Registra anche la configurazione della compattazione e gli eventuali override di token o timeout. I budget predefiniti v5 sono parte del protocollo della versione e consentono di completare le nuove risposte. Usa solo run con copertura del 100% per stimare il divario, poi ripeti su almeno un seed non usato per calibrare. Affianca lo score grezzo e le sette medie per categoria. La differenza fra versioni misura l'effetto congiunto delle prove nuove e dei loro budget. Riferimenti, mutanti e provider sintetici verificano il software. La fascia empirica resta da misurare sui modelli di riferimento.
 
 ## Timing e limiti di misura
 

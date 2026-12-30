@@ -800,7 +800,15 @@ def create_session(case: dict[str, Any]) -> dict[str, Any]:
             "controls": list(_optimal_controls(case["_initial_world"]["workflow"])),
             "operations_used": 0, "max_operations": int(case["metadata"]["max_operations"]),
             "baseline_checks": _milestones(case["id"], case["_initial_world"]),
-            "history": []}
+            "history": [], **({"v5_events": copy.deepcopy(case["_v5_events"])}
+                            if "_v5_events" in case else {})}
+
+
+def _scenario_tools(identifier, has_contingencies):
+    if has_contingencies:
+        from benchmark.v5.agentic import TOOLS
+        return {**_TOOLS[identifier], **TOOLS}
+    return _TOOLS[identifier]
 
 
 def tool_definitions(case: dict[str, Any]) -> list[dict[str, Any]]:
@@ -808,7 +816,7 @@ def tool_definitions(case: dict[str, Any]) -> list[dict[str, Any]]:
     _require_case(case)
     return [{"type": "function", "function": {"name": name,
             "description": spec["description"], "parameters": copy.deepcopy(spec["parameters"])}}
-            for name, spec in _TOOLS[case["id"]].items()]
+            for name, spec in _scenario_tools(case["id"], "_v5_events" in case).items()]
 
 
 class _ActionError(Exception):
@@ -849,7 +857,8 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
         return {"ok": False, "error": "operation_limit", "message": "Operation budget exhausted"}
 
     session["operations_used"] += 1
-    specs = _TOOLS[session["case_id"]]
+    contingencies = session.get("v5_events")
+    specs = _scenario_tools(session["case_id"], contingencies is not None)
     if not isinstance(name, str) or name not in specs:
         outcome: dict[str, Any] = {"ok": False, "error": "unknown_tool", "message": "Unknown tool for this scenario"}
     else:
@@ -862,8 +871,16 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
             try:
                 board = session["world"]["workflow"]
                 incident = None
-                if name in _CONTROL_TOOLS:
+                reveal = {}
+                if contingencies and name in ("stage_recovery", "certify_handoff"):
+                    message = _apply_contingency(board, name, args)
+                elif name in _CONTROL_TOOLS:
+                    if contingencies and name == "finalize_audit":
+                        _require(board["custodians"] is not None, "Custody handoff must be certified before audit")
                     message = _apply_control(session["world"], session["case_id"], name, args, session["controls"])
+                    if contingencies and name == "reconcile_checkpoint":
+                        board["recovery_board"] = copy.deepcopy(contingencies["recovery"])
+                        reveal["recovery_board"] = copy.deepcopy(board["recovery_board"])
                 else:
                     _require(not board["audit_complete"], "Change audit is already closed")
                     window = _reserved_window(board)
@@ -875,6 +892,8 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
                              "The approved domain operation budget is exhausted")
                     _require(board["work_done"] < board["checkpoint_at"] or board["checkpoint_reconciled"],
                              "Midpoint spending and clock reconciliation is required before further work")
+                    if contingencies and board["work_done"] >= board["checkpoint_at"]:
+                        _require(board["recovery_selection"] is not None, "Stage recovery before resuming work")
                     _require(board["clock"] + 1 <= window["closes"] and
                              board["clock"] + 1 <= board["deadline"],
                              "Operation exceeds reserved time window or deadline")
@@ -887,7 +906,12 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
                     board["work_done"] += 1
                     if board["work_done"] == board["checkpoint_at"]:
                         incident = board["incident"] = session["incident"]
-                outcome = {"ok": True, "message": message}
+                    if (contingencies and board["handoff_board"] is None
+                            and board["work_done"] >= board["domain_steps_budgeted"]
+                            and all(_domain_milestones(session["case_id"], session["world"]).values())):
+                        board["handoff_board"] = copy.deepcopy(contingencies["handoff"])
+                        reveal["handoff_board"] = copy.deepcopy(board["handoff_board"])
+                outcome = {"ok": True, "message": message, **reveal}
                 if incident is not None:
                     outcome["incident"] = copy.deepcopy(incident)
             except _ActionError as exc:
@@ -897,6 +921,26 @@ def execute(session: dict[str, Any], name: str, args: dict[str, Any]) -> dict[st
                                "ok": outcome["ok"], "message": outcome["message"]})
     outcome["operations_remaining"] = session["max_operations"] - session["operations_used"]
     return outcome
+
+
+def _apply_contingency(board, name, arguments):
+    from benchmark.v5.agentic import handoff_choice, recovery_choice
+
+    if name == "stage_recovery":
+        _require(board["recovery_board"] is not None, "Reconcile the midpoint before staging recovery")
+        _require(board["recovery_selection"] is None, "Recovery is already staged")
+        choice = arguments["route_id"], arguments["lot_id"]
+        _require(choice == recovery_choice(board["recovery_board"], board["responders"][0]),
+                 "Route and lot do not satisfy the recovery policy")
+        board["recovery_selection"] = list(choice)
+        return "Recovery supplies staged"
+    _require(board["handoff_board"] is not None, "Complete domain work to reveal the custody board")
+    _require(board["custodians"] is None, "Custody handoff is already certified")
+    choice = arguments["first"], arguments["second"]
+    _require(choice == handoff_choice(board["handoff_board"], board["recovery_board"], board["recovery_selection"]),
+             "Custodians do not satisfy the handoff policy")
+    board["custodians"] = list(choice)
+    return "Custody handoff verified"
 
 
 def _reserved_window(board: dict[str, Any]) -> dict[str, Any] | None:
@@ -1890,6 +1934,9 @@ def _milestones(identifier: str, world: dict[str, Any]) -> dict[str, bool]:
         "work_inside_deadline": board["clock"] <= board["deadline"],
         "operational_audit_completed": board["audit_complete"],
     })
+    if "recovery_selection" in board:
+        checks["recovery_supplies_staged"] = board["recovery_selection"] is not None
+        checks["independent_custody_handoff"] = board["custodians"] is not None
     return checks
 
 
