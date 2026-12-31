@@ -8,23 +8,25 @@
     "reasoning": 20,
     "reliability": 10
   },
-  "dataset_version": "5.1",
+  "dataset_version": "5.2-pilot",
   "default_seed": 100,
   "grader_source_sha256": {
     "agentic": "53d7f6b905a26931377233972409bb848a3e8a10ab0bd1840612af1975b8fa81",
     "agentic_v5": "761e866480a2821359d1b5f7e2280e70069dae7e7d7f7e7b7facc2aa5f3c0d0d",
-    "catalog_assembly": "d4a05f067cb5ec4b3114f25362feb8d91aff688d74f7d0e0f148be79eb03b560",
+    "catalog_assembly": "e319257f3a59e20e7a6cf6d55aa776894fcc092e63af3f7568ea03314912c590",
     "debugging": "f3c12c0ff3498a5f2fe246140326af2a74fb2b39a0a7f225a60d2e74c1f49275",
     "debugging_v5": "789cd1bf2d5e407b6c465da852f1cba40db7ea7fda2f718731cb5fafedc5a030",
     "debugging_v51": "6fcf34ec1ec4a375b7e23337073d5ebe4de43aa0e5ec50da02f0e21578305c50",
-    "execution_engine": "b87878fcb618f0fd3659e90a3e7585956e2a50ec0b1ce7a53dfaa3dff29c5ee2",
+    "execution_engine": "86585813041cf38d962135697cc7074506eecd587f16168427f248ecb0408794",
     "instruction_following": "0c33aa01c20812e894fcf70a0412d687ce8d388551e9d51fd1ded8c2caaf8d6f",
     "instruction_following_v5": "cc15ebec29d7ffadf6ff5afdff0079ce97d4e91fc3eeaca42ab8d830418b1041",
     "long_context": "3862b7b481a3e2a753c12b47485a7494855b5ada53cd31ec9bb64cdcf29fd604",
     "programming": "d646a0656aff138585955a4406a55808a29ed55aaae9b62a3e9e79ca5cddb420",
+    "programming_frontier": "82790e7244b5906c5f3be99dddb332316b4739604e6344ee09f85b37270b544c",
     "programming_v5": "4ae951c5a9251dc10841a8546eb1459a5d74f49c1a7e28fb0d3fd615fd956f97",
     "programming_v51": "db8fbd896dbe0704bdb245d4a613347cf58fce40bd73f0c85c611be576829f93",
     "reasoning": "25914eda6608931e539995685a30ab7be160b8f6b7affb528778702a5c819e95",
+    "reasoning_frontier": "444aba6eced83fb8bc7874c6a22d97409cde57b8c57c3cfa325255cca575c3d2",
     "reasoning_v5": "1fae8b54f6c84221f8483fa0721787413709072b01cbfeafef24e0cc9a55fb00",
     "reasoning_v51": "94f8aaed61557a02b0688d0ef3b1867db0d86ca6869bd5f760eecf8f0a5f1a28",
     "reliability": "8e7761f0b90975519d9a44fc0d14586a6d7e43980c54f650be8e430c10469c42",
@@ -35,5 +37,5 @@
     "scoring_engine": "9e10c89801a889359054755e532a0af012c60137e344158db72630d8521581e0"
   },
   "name": "NOEMA-100",
-  "sha256": "fdc61fbbc8a83a74950e99fc847f13fc9c79c81a8d9fe11a0f13eeff3dc1bb87"
+  "sha256": "d23ca3d791be1b663cec833a1a98416392298667409d8615ee10819590fa2f96"
 }

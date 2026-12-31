@@ -18,7 +18,7 @@ import time
 from typing import Any
 from unittest.mock import patch
 
-from backend.core.catalog import DATASET_VERSION, MODULES, catalog_hash, category_from_suite, estimate_tokens, generate_catalog, grade_case
+from backend.core.catalog import DATASET_VERSION, MODULES, catalog_hash, estimate_tokens, generate_catalog, grade_case, select_suite
 from backend.core.resource_lock import resource_lease
 from backend.core.scoring_runtime import summarize
 from backend.providers.openai import Completion, MockProvider, ProviderError, make_provider, _bounded_utf8
@@ -305,12 +305,7 @@ def build_manifest(model: dict, *, seed: int = 100, repeats: int = 1, suite: str
     temperature = 0.0 if temperature is None else float(temperature)
     if not math.isfinite(temperature) or not 0 <= temperature <= 2:
         raise ValueError("temperature must be within [0,2]")
-    selected = list(generate_catalog(seed))
-    chosen = category_from_suite(suite)
-    if chosen == "coding":
-        selected = [x for x in selected if x["category"] in {"programming", "debugging"}]
-    elif chosen:
-        selected = [x for x in selected if x["category"] == chosen]
+    selected = select_suite(generate_catalog(seed), suite)
     if test_ids is not None:
         asked = set(test_ids)
         valid = {x["id"] for x in selected}

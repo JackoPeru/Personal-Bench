@@ -2,6 +2,8 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
+**NOEMA-100 v5.2-pilot** è un checkout di calibrazione. La suite `frontier` seleziona 12 candidati nelle categorie ragionamento e programmazione. Il report del pilota misura questo sottoinsieme. [Protocollo del pilota](docs/FRONTIER_PILOT.md)
+
 **NOEMA-100 v5.1** mantiene 100 prove nelle sette categorie. Riscrive le 20 prove di ragionamento e le 20 di programmazione con 15 famiglie di problemi. Le 15 prove di debugging usano gruppi di regressioni scelti per intercettare implementazioni parzialmente corrette.
 
 Il **40–45%** è l'obiettivo empirico per i modelli che ottengono il 90–95% sulla v4. Il confronto richiede coppie di run dello stesso modello con copertura completa. `python -m scripts.calibrate --pair v4.json v51.json` controlla le condizioni dei report e calcola il divario complessivo e per categoria. [Protocollo di calibrazione](docs/BENCHMARK_PROTOCOL.md#calibrazione-v4-v51)

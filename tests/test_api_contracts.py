@@ -63,7 +63,7 @@ def test_test_explorer_public_allowlist_and_no_hidden_oracle_fields(tmp_path):
         assert all(not any(key in case for key in private_keys) for case in cases)
         digest = client.get("/api/dataset?seed=256").json()
         assert digest["sha256"] == catalog_hash(256)
-        assert digest["version"] == "5.1"
+        assert digest["version"] == "5.2-pilot"
 
 
 def test_live_api_provisional_synthetic_report_and_errors(tmp_path):

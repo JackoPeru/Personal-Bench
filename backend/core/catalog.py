@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "5.1"
+DATASET_VERSION = "5.2-pilot"
+_PILOT_COUNTS = {"reasoning": 8, "programming": 4}
 _V51_MODULES = frozenset({"reasoning", "programming", "debugging"})
 _V5_MODULES = frozenset({"reasoning", "programming", "debugging", "agentic", "reliability", "instruction_following"})
 MODULES = (
@@ -60,7 +61,13 @@ def _json_output_limit_violation(response: str) -> str | None:
     return None
 
 
-def _module(category: str, version: str):
+def _module(category: str, version: str, test_id: str | None = None):
+    if version == "5.2-pilot":
+        if category in _PILOT_COUNTS and test_id is not None:
+            prefix = "R" if category == "reasoning" else "P"
+            if test_id in {f"{prefix}{i:02d}" for i in range(1, _PILOT_COUNTS[category] + 1)}:
+                return import_module(f"benchmark.frontier.{category}")
+        version = "5.1"
     if version == "5.1" and category in _V51_MODULES:
         return import_module(f"benchmark.v51.{category}")
     if version in ("5.0", "5.1") and category in _V5_MODULES:
@@ -74,12 +81,18 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
     for category, prefix, count in MODULES:
         module = _module(category, DATASET_VERSION)
         batch = module.generate(seed, v5=True) if category == "long_context" else module.generate(seed)
+        pilot_count = _PILOT_COUNTS.get(category, 0)
+        if pilot_count:
+            pilot = _module(category, DATASET_VERSION, f"{prefix}01").generate(seed)
+            if len(pilot) != pilot_count:
+                raise ValueError(f"{category}: incorrect pilot coverage")
+            batch = pilot + batch[pilot_count:]
         expected = [f"{prefix}{i:02d}" for i in range(1, count + 1)]
         actual = [t["id"] for t in batch]
         if actual != expected:
             raise ValueError(f"{category}: expected {expected}, got {actual}")
         for test in batch:
-            if test.get("version") == "5.0" and category not in _V51_MODULES:
+            if test.get("version") in {"5.0", "5.1"}:
                 metadata = test["metadata"]
                 if "version" in metadata:
                     metadata = {**metadata, "version": DATASET_VERSION}
@@ -90,7 +103,8 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
                 raise ValueError(f"{test['id']} does not belong to dataset {DATASET_VERSION}")
             if not isinstance(test.get("prompt"), str) or not test["prompt"].strip():
                 raise ValueError(f"Missing prompt for {test['id']}")
-            if not callable(getattr(module, "grade", None)) or not callable(getattr(module, "reference", None)):
+            grader = _module(category, DATASET_VERSION, test["id"])
+            if not callable(getattr(grader, "grade", None)) or not callable(getattr(grader, "reference", None)):
                 raise ValueError(f"Missing oracle for {test['id']}")
             if any(k not in test for k in PUBLIC_FIELDS):
                 raise ValueError(f"Incomplete metadata for {test['id']}")
@@ -129,6 +143,12 @@ def source_hashes() -> dict[str, str]:
                 if not source:
                     raise ValueError(f"Cannot fingerprint {version} {category}")
                 result[f"{category}_{suffix}"] = sha256(Path(source).read_bytes()).hexdigest()
+        if category in _PILOT_COUNTS:
+            pilot_module = import_module(f"benchmark.frontier.{category}")
+            source = pilot_module.__file__
+            if not source:
+                raise ValueError(f"Cannot fingerprint pilot {category}")
+            result[f"{category}_frontier"] = sha256(Path(source).read_bytes()).hexdigest()
     sandbox_source = Path(__file__).resolve().parents[2] / "sandbox" / "runner.py"
     if sandbox_source.is_file():
         result["sandbox_runner"] = sha256(sandbox_source.read_bytes()).hexdigest()
@@ -161,7 +181,7 @@ def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
         if violation:
             return {"score": 0.0, "status": "invalid", "details": violation}
     try:
-        output = _module(category, case.get("version", DATASET_VERSION)).grade(case, response)
+        output = _module(category, case.get("version", DATASET_VERSION), case.get("id")).grade(case, response)
         score, status = output.get("score"), output.get("status", "graded")
         # Invalid model output is an objectively evaluated failure. Preserve its
         # distinct status while recording a zero (unlike unsupported/benchmark errors).
@@ -181,7 +201,7 @@ def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
 
 
 def reference_answer(case: dict[str, Any]) -> str:
-    return str(_module(case["category"], case.get("version", DATASET_VERSION)).reference(case))
+    return str(_module(case["category"], case.get("version", DATASET_VERSION), case.get("id")).reference(case))
 
 
 def estimate_tokens(text: str) -> int:
@@ -190,9 +210,20 @@ def estimate_tokens(text: str) -> int:
 
 
 def category_from_suite(suite: str) -> str | None:
-    aliases = {"full": None, "all": None, "coding": "coding", "instruction": "instruction_following"}
+    aliases = {"full": None, "all": None, "coding": "coding", "instruction": "instruction_following",
+               "frontier": "frontier"}
     if suite in aliases:
         return aliases[suite]
     if suite in {c for c, _, _ in MODULES}:
         return suite
     raise ValueError(f"Unknown suite: {suite}")
+
+
+def select_suite(cases, suite: str) -> list[dict[str, Any]]:
+    """Select a normal category or the two-category calibration pilot."""
+    category = category_from_suite(suite)
+    if category == "frontier":
+        return [case for case in cases if case["metadata"].get("task_type") == "private_frontier_pilot"]
+    if category == "coding":
+        return [case for case in cases if case["category"] in {"programming", "debugging"}]
+    return [case for case in cases if category is None or case["category"] == category]

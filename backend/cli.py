@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 import sys
 
-from backend.core.catalog import MODULES, catalog_hash, category_from_suite, generate_catalog, grade_case, public_case, reference_answer, source_hashes
+from backend.core.catalog import MODULES, catalog_hash, generate_catalog, grade_case, public_case, reference_answer, select_suite, source_hashes
 from backend.core.runner_runtime import BenchmarkRunner
 from backend.core.resource_lock import resource_lease
 from backend.core.scoring_runtime import compare_manifests
@@ -191,12 +191,8 @@ def main(argv: list[str] | None = None) -> int:
         _emit(data if args.json else {k: v for k, v in data.items() if k != "details"}, args.json)
         return 1 if data["failures"] or data["test_count"] != 100 else 2 if data["reference_unsupported"] else 0
     if args.command == "list":
-        selected = [public_case(c, args.show_prompt) for c in generate_catalog(args.seed)]
-        category = category_from_suite(args.suite)
-        if category == "coding":
-            selected = [c for c in selected if c["category"] in {"programming", "debugging"}]
-        elif category:
-            selected = [c for c in selected if c["category"] == category]
+        selected = [public_case(c, args.show_prompt)
+                    for c in select_suite(generate_catalog(args.seed), args.suite)]
         _emit(selected, args.json)
         return 0
     db_path = Path(args.results_dir) / "data" / "noema.sqlite3" if args.results_dir else None

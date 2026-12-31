@@ -5,7 +5,8 @@ from itertools import permutations
 
 import pytest
 
-from backend.core.catalog import generate_catalog, reference_answer
+from backend.core.catalog import reference_answer
+from benchmark.v51 import debugging
 from benchmark.v51 import programming as p
 from benchmark.v51 import reasoning as r
 
@@ -109,7 +110,7 @@ def test_shared_inventory_activation_and_capacity_constrain_the_witness():
 
 @pytest.mark.parametrize("seed", [100, 2027])
 def test_new_catalog_has_distinct_engines_and_hidden_counterexamples(seed):
-    catalog = generate_catalog(seed)
+    catalog = [*r.generate(seed), *p.generate(seed), *debugging.generate(seed)]
     assert len({c["metadata"]["family"] for c in catalog if c["category"] == "reasoning"}) == 5
     assert len({c["metadata"]["family"] for c in catalog if c["category"] == "programming"}) == 10
     for case in catalog:
