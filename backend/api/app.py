@@ -45,7 +45,7 @@ class ModelInput(BaseModel):
     top_p: float | None = Field(default=None, gt=0, le=1)
     top_k: int | None = Field(default=None, ge=0, le=100000)
     min_p: float | None = Field(default=None, ge=0, le=1)
-    reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
+    reasoning_effort: Literal["none", "low", "medium", "high", "max"] | None = None
     enable_thinking: bool | None = None
 
 
@@ -61,7 +61,7 @@ class RunInput(BaseModel):
     timeout: float | None = Field(default=None, ge=1, le=3600)
     timeout_multiplier: float = Field(default=1.0, ge=1, le=20)
     auto_compact: bool = Field(default=True, strict=True)
-    reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
+    reasoning_effort: Literal["none", "low", "medium", "high", "max"] | None = None
     enable_thinking: bool | None = None
     top_p: float | None = Field(default=None, gt=0, le=1)
     top_k: int | None = Field(default=None, ge=0, le=100000)

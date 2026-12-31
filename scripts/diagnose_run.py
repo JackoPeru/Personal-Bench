@@ -89,11 +89,13 @@ def diagnose(report):
                            "status": row.get("status", "missing"), "score": row.get("score"),
                            "finish_reason": metrics.get("finish_reason"),
                            "completion_tokens": metrics.get("completion_tokens", row.get("completion_tokens")),
-                           "compactions": metrics.get("compactions")})
+                           "compactions": metrics.get("compactions"),
+                           "compaction_completion_tokens": metrics.get("compaction_completion_tokens")})
     model = manifest.get("model") or {}
     return {"run_id": run.get("id"), "run_status": run.get("status"),
             "dataset_version": manifest.get("dataset_version"), "dataset_hash": manifest.get("dataset_hash"),
             "seed": manifest.get("seed"), "repeats": repeats, "synthetic": manifest.get("synthetic"),
+            "runtime_source_sha256": manifest.get("runtime_source_sha256"),
             "model": {key: model.get(key) for key in ("provider_model", "engine", "quantization", "context_window")},
             "settings": {key: manifest.get(key) for key in _SETTINGS},
             "summary": summary, "categories": categories, "attempts_below_full_credit": by_attempt}
@@ -104,8 +106,8 @@ def compare_pilot(baseline, candidate):
     from scripts.calibrate import _MODEL, _SETTINGS as run_settings, _setting
 
     old, new = diagnose(baseline), diagnose(candidate)
-    if old["dataset_version"] != "5.1" or new["dataset_version"] != "5.2-pilot":
-        raise ValueError("Expected v5.1 baseline and v5.2-pilot candidate")
+    if old["dataset_version"] != "5.1" or new["dataset_version"] not in {"5.2-pilot", "5.2-pilot2"}:
+        raise ValueError("Expected v5.1 baseline and a v5.2 pilot candidate")
     if old["synthetic"] is not False or new["synthetic"] is not False:
         raise ValueError("Pilot comparison requires real runs")
     before, after = [report["run"]["manifest"] for report in (baseline, candidate)]
@@ -135,7 +137,14 @@ def compare_pilot(baseline, candidate):
             b = mean(known_new[key] for key in keys)
             by_id[test] = {"baseline": round(100 * a, 4), "candidate": round(100 * b, 4),
                            "delta_points": round(100 * (b-a), 4), "matched": len(keys)}
+    old_hashes, new_hashes = (report.get("runtime_source_sha256") or {} for report in (old, new))
+    fingerprint_keys = set(old_hashes) | set(new_hashes)
+    runtime_differences = sorted(key for key in fingerprint_keys if old_hashes.get(key) != new_hashes.get(key))
+    runtime_matched = all(old_hashes.get(key) and old_hashes[key] == new_hashes.get(key)
+                          for key in ("provider_openai", "scoring_runtime", "sandbox_runtime"))
     return {"matched_attempts": len(matched), "expected_attempts": expected,
+            "runtime_source_differences": runtime_differences,
+            "provider_scoring_sandbox_match": runtime_matched,
             "matched_coverage_pct": round(100 * len(matched) / expected, 4),
             "baseline_missing_or_unscored": expected - len(known_old),
             "candidate_missing_or_unscored": expected - len(known_new),

@@ -1,6 +1,16 @@
 # Pilota NOEMA-100 v5.2
 
-Il pilota contiene otto prove di ragionamento e quattro di programmazione. R01–R04 ricostruiscono un programma da esempi con un'osservazione corrotta, poi scelgono la coppia di celle che distingue meglio le ipotesi rimaste. R05–R08 scelgono modifiche di rete prima di conoscere il guasto e ricalcolano i flussi in ogni scenario. P01–P02 richiedono coperture esatte con interazioni tra le scelte. P03–P04 sintetizzano e ordinano sequenze ottime con regole temporali sovrapposte.
+L'edizione `5.2-pilot2` comprende 17 prove in tutte e sette le categorie. Gli ID del pilota sono selezionabili con `--suite frontier`.
+
+| ID | Prova |
+|---|---|
+| R01–R05, R09–R11 | Ricostruzione di programmi da esempi con un'osservazione corrotta, scelta dell'esperimento discriminante e progetto di rete con riparazioni dopo il guasto. |
+| P01–P04 | Copertura esatta con interazioni tra scelte, sintesi e ordinamento di sequenze ottime sotto regole sovrapposte. |
+| D08 | Correzione di un registro ramificato con fusioni, revoche e conflitti tra revisioni. |
+| A03 | Certificazione di una politica diagnostica minimax ed esecuzione interattiva secondo le letture ottenute. |
+| L11 | Riconciliazione del registro a due date con autorizzazioni e revisioni indipendenti, seguita dalla scelta di una riparazione comune. |
+| F05 | Identificazione parziale di esiti controfattuali da soli dati marginali e vincoli tra coorti. |
+| I01 | Regolamento simultaneo con riserve in scadenza, precedenze e limite sulla disponibilità nei conti. |
 
 ## Leggere il run precedente
 
@@ -12,14 +22,14 @@ L'audit ricava copertura, punteggi per categoria e intervallo dello score a cope
 
 ## Misurare il pilota
 
-Usa lo stesso checkpoint, endpoint, impostazioni di generazione e seed del run precedente. Il selettore pilota usa i normali verificatori e la sandbox del runner.
+Usa lo stesso checkpoint, endpoint, impostazioni di generazione e seed del run precedente. Il selettore pilota usa i normali verificatori e la sandbox del runner. Per la configurazione DeepSeek Flash con profilo `max`, seed 100, 65.536 token, timeout di 3.600 secondi e compattazione attiva, usa questi parametri.
 
 ```bash
-noema run --model MODEL_UUID --suite frontier --seed 100 --repeats 1
+noema run --model MODEL_UUID --suite frontier --seed 100 --repeats 1 --max-tokens 65536 --timeout 3600 --temperature 0 --reasoning-effort max --auto-compact
 noema report RUN_UUID --format json
 python -m scripts.diagnose_run report-pilot.json --baseline report-v51.json
 ```
 
-Sostituisci seed, ripetizioni e override con i valori del manifest effettivo. Il confronto usa le coppie per ID e ripetizione con un voto su entrambi i lati. Riporta a parte il numero di coppie disponibili e i tentativi incompleti. I budget predefiniti possono variare per caso tra le edizioni. Per controllare questa variabile registra lo stesso override di generazione in un nuovo run di entrambe le versioni e verifica che sia almeno pari ai budget dei casi selezionati.
+Verifica che il modello registrato abbia lo stesso contesto e protocollo strumenti. Il confronto usa le coppie per ID e ripetizione con un voto su entrambi i lati. Segnala a parte la copertura e le differenze nei fingerprint del runtime. Se sul server il provider, lo scorer o la sandbox hanno modifiche locali, conserva la stessa versione di ciascuno per isolare l'effetto del dataset. Un troncamento resta un tentativo senza voto.
 
 I risultati del pilota guidano la scelta delle prossime prove. Ripeti su un seed separato dopo aver fissato le specifiche. Per confermare l'obiettivo 40–45% serve una suite completa sullo stesso modello, con tutte le prove valutate.

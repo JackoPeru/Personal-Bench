@@ -9,8 +9,18 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "5.2-pilot"
-_PILOT_COUNTS = {"reasoning": 8, "programming": 4}
+DATASET_VERSION = "5.2-pilot2"
+_PILOT_IDS = {
+    "reasoning": ("R01", "R02", "R03", "R04", "R05", "R09", "R10", "R11"),
+    "programming": ("P01", "P02", "P03", "P04"),
+    "debugging": ("D08",),
+    "agentic": ("A03",),
+    "long_context": ("L11",),
+    "reliability": ("F05",),
+    "instruction_following": ("I01",),
+}
+_FIRST_PILOT_IDS = {"reasoning": tuple(f"R{i:02d}" for i in range(1, 9)),
+                    "programming": _PILOT_IDS["programming"]}
 _V51_MODULES = frozenset({"reasoning", "programming", "debugging"})
 _V5_MODULES = frozenset({"reasoning", "programming", "debugging", "agentic", "reliability", "instruction_following"})
 MODULES = (
@@ -62,11 +72,10 @@ def _json_output_limit_violation(response: str) -> str | None:
 
 
 def _module(category: str, version: str, test_id: str | None = None):
-    if version == "5.2-pilot":
-        if category in _PILOT_COUNTS and test_id is not None:
-            prefix = "R" if category == "reasoning" else "P"
-            if test_id in {f"{prefix}{i:02d}" for i in range(1, _PILOT_COUNTS[category] + 1)}:
-                return import_module(f"benchmark.frontier.{category}")
+    if version in ("5.2-pilot", "5.2-pilot2"):
+        ids = _FIRST_PILOT_IDS if version == "5.2-pilot" else _PILOT_IDS
+        if test_id is not None and test_id in ids.get(category, ()):
+            return import_module(f"benchmark.frontier.{category}")
         version = "5.1"
     if version == "5.1" and category in _V51_MODULES:
         return import_module(f"benchmark.v51.{category}")
@@ -81,12 +90,13 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
     for category, prefix, count in MODULES:
         module = _module(category, DATASET_VERSION)
         batch = module.generate(seed, v5=True) if category == "long_context" else module.generate(seed)
-        pilot_count = _PILOT_COUNTS.get(category, 0)
-        if pilot_count:
-            pilot = _module(category, DATASET_VERSION, f"{prefix}01").generate(seed)
-            if len(pilot) != pilot_count:
+        ids = _PILOT_IDS.get(category, ())
+        if ids:
+            pilot = _module(category, DATASET_VERSION, ids[0]).generate(seed)
+            if tuple(test["id"] for test in pilot) != ids:
                 raise ValueError(f"{category}: incorrect pilot coverage")
-            batch = pilot + batch[pilot_count:]
+            replacements = {test["id"]: test for test in pilot}
+            batch = [replacements.get(test["id"], test) for test in batch]
         expected = [f"{prefix}{i:02d}" for i in range(1, count + 1)]
         actual = [t["id"] for t in batch]
         if actual != expected:
@@ -143,7 +153,7 @@ def source_hashes() -> dict[str, str]:
                 if not source:
                     raise ValueError(f"Cannot fingerprint {version} {category}")
                 result[f"{category}_{suffix}"] = sha256(Path(source).read_bytes()).hexdigest()
-        if category in _PILOT_COUNTS:
+        if category in _PILOT_IDS:
             pilot_module = import_module(f"benchmark.frontier.{category}")
             source = pilot_module.__file__
             if not source:
@@ -172,6 +182,10 @@ def test_by_id(test_id: str, seed: int = 100) -> dict[str, Any]:
     raise KeyError(f"Unknown test ID: {test_id}")
 
 
+def case_module(case: dict[str, Any]):
+    return _module(case["category"], case.get("version", DATASET_VERSION), case.get("id"))
+
+
 def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
     category = case["category"]
     if category not in {c for c, _, _ in MODULES}:
@@ -181,7 +195,7 @@ def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
         if violation:
             return {"score": 0.0, "status": "invalid", "details": violation}
     try:
-        output = _module(category, case.get("version", DATASET_VERSION), case.get("id")).grade(case, response)
+        output = case_module(case).grade(case, response)
         score, status = output.get("score"), output.get("status", "graded")
         # Invalid model output is an objectively evaluated failure. Preserve its
         # distinct status while recording a zero (unlike unsupported/benchmark errors).
@@ -201,7 +215,7 @@ def grade_case(case: dict[str, Any], response: str) -> dict[str, Any]:
 
 
 def reference_answer(case: dict[str, Any]) -> str:
-    return str(_module(case["category"], case.get("version", DATASET_VERSION), case.get("id")).reference(case))
+    return str(case_module(case).reference(case))
 
 
 def estimate_tokens(text: str) -> int:

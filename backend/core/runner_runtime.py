@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from hashlib import sha256
-import importlib
 import json
 import logging
 import math
@@ -18,7 +17,7 @@ import time
 from typing import Any
 from unittest.mock import patch
 
-from backend.core.catalog import DATASET_VERSION, MODULES, catalog_hash, estimate_tokens, generate_catalog, grade_case, select_suite
+from backend.core.catalog import DATASET_VERSION, MODULES, catalog_hash, estimate_tokens, generate_catalog, grade_case, select_suite, case_module
 from backend.core.resource_lock import resource_lease
 from backend.core.scoring_runtime import summarize
 from backend.providers.openai import Completion, MockProvider, ProviderError, make_provider, _bounded_utf8
@@ -320,8 +319,8 @@ def build_manifest(model: dict, *, seed: int = 100, repeats: int = 1, suite: str
         raise ValueError("timeout must be 1..3600 seconds")
     if not math.isfinite(timeout_multiplier) or not 1 <= timeout_multiplier <= 20:
         raise ValueError("timeout_multiplier must be between 1 and 20")
-    if reasoning_effort not in (None, "none", "low", "medium", "high"):
-        raise ValueError("reasoning_effort must be none/low/medium/high")
+    if reasoning_effort not in (None, "none", "low", "medium", "high", "max"):
+        raise ValueError("reasoning_effort must be none/low/medium/high/max")
     if enable_thinking is not None and type(enable_thinking) is not bool:
         raise ValueError("enable_thinking must be a boolean")
     if top_p is not None and (not math.isfinite(top_p) or not 0 < top_p <= 1):
@@ -995,7 +994,7 @@ class BenchmarkRunner:
 
     async def _agentic(self, case: dict, provider, manifest: dict, cancel_event: asyncio.Event, repetition: int,
                        max_tokens: int, timeout: float, context_window: int | None = None) -> Sample:
-        mod = importlib.import_module("benchmark.agentic")
+        mod = case_module(case)
         session = mod.create_session(case)
         protocol = manifest["tool_protocol"]
         calls = []

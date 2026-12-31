@@ -88,9 +88,9 @@ def test_historical_v2_dataset_can_be_recomputed_from_archived_oracles():
 
 def test_v5_manifest_matches_every_executable_source():
     manifest = json.loads((ROOT / "benchmark" / "manifest.json").read_text(encoding="utf-8"))
-    snapshot = ROOT / "benchmark" / "manifests" / "noema-v5.2-pilot-seed100.json"
+    snapshot = ROOT / "benchmark" / "manifests" / "noema-v5.2-pilot2-seed100.json"
     assert manifest == json.loads(snapshot.read_text(encoding="utf-8"))
-    assert DATASET_VERSION == "5.2-pilot"
+    assert DATASET_VERSION == "5.2-pilot2"
     assert manifest["dataset_version"] == DATASET_VERSION
     assert manifest["sha256"] == catalog_hash(100)
     assert manifest["sha256"] != FROZEN_V2_HASH
@@ -153,7 +153,7 @@ def test_every_v5_case_differs_from_its_archived_v2_prompt():
     for case in cases:
         public = public_case(case)
         assert case["id"] in archived
-        assert public["version"] == "5.2-pilot", case["id"]
+        assert public["version"] == "5.2-pilot2", case["id"]
         assert public["difficulty"] in {"expert", "very_hard"}, case["id"]
         assert hashlib.sha256(public["prompt"].encode("utf-8")).hexdigest() != archived[case["id"]]["prompt_sha256"], case["id"]
         assert public["category"] == case["category"]
@@ -180,7 +180,7 @@ def test_v5_reference_oracles_and_nontrivial_negative_baseline(seed: int):
         for n in range(1, count + 1)
     ]
     for case in catalog:
-        assert case["version"] == "5.2-pilot", (seed, case["id"])
+        assert case["version"] == "5.2-pilot2", (seed, case["id"])
         reference = reference_answer(case)
         assert isinstance(reference, str) and reference.strip(), (seed, case["id"])
         if case["category"] in {"programming", "debugging"}:

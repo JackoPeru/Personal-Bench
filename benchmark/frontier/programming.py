@@ -292,7 +292,7 @@ def generate(seed):
                       "Return JSON with one outer array entry per instance, preserving order. "
                       f"Use the standard library only.\n\n{problem}\n\n{variants[variant]}\n\n"
                       f"Public input: {sample['input']}\nPublic output: {sample['expected']}")
-            cases.append({"id": identifier, "category": "programming", "title": title, "version": "5.2-pilot", "seed": seed,
+            cases.append({"id": identifier, "category": "programming", "title": title, "version": "5.2-pilot2", "seed": seed,
                           "difficulty": "expert", "prompt": prompt, "max_tokens": 15000, "timeout": 720,
                           "metadata": {"task_type": "private_frontier_pilot", "family": solver.__name__[1:],
                                        "hidden_test_count": len(hidden), "instances_per_test": 2, "needs_docker": True},

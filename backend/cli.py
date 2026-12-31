@@ -76,7 +76,7 @@ def _parser() -> argparse.ArgumentParser:
     x.add_argument("--top-p", type=float)
     x.add_argument("--top-k", type=int)
     x.add_argument("--min-p", type=float)
-    x.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high"])
+    x.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high", "max"])
     x.add_argument("--enable-thinking", action=argparse.BooleanOptionalAction, default=None)
     x.add_argument("--api-key")
     x = commands.add_parser("run", help="Run a capability suite")
@@ -92,7 +92,7 @@ def _parser() -> argparse.ArgumentParser:
     x.add_argument("--timeout-multiplier", type=float, default=1.0)
     x.add_argument("--auto-compact", action=argparse.BooleanOptionalAction, default=None,
                    help="Automatically compact context (default: enabled)")
-    x.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high"])
+    x.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high", "max"])
     x.add_argument("--enable-thinking", action=argparse.BooleanOptionalAction, default=None)
     x.add_argument("--top-p", type=float)
     x.add_argument("--top-k", type=int)

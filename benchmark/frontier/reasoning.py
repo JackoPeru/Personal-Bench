@@ -266,8 +266,9 @@ def generate(seed):
         prompt = (f"{title}\n\n{instruction}\n\nInput (JSON)\n"
                   + json.dumps(instance, separators=(",", ":"), ensure_ascii=False)
                   + '\n\nReturn only one JSON object with the key "answer", containing the requested fields.')
-        cases.append({"id": f"R{index+1:02d}", "category": "reasoning", "title": title,
-                      "difficulty": "expert", "version": "5.2-pilot", "seed": seed, "prompt": prompt,
+        identifiers = ("R01", "R02", "R03", "R04", "R05", "R09", "R10", "R11")
+        cases.append({"id": identifiers[index], "category": "reasoning", "title": title,
+                      "difficulty": "expert", "version": "5.2-pilot2", "seed": seed, "prompt": prompt,
                       "max_tokens": 12000, "timeout": 360,
                       "metadata": {"task_type": "private_frontier_pilot",
                                    "family": "inverse_grid_program" if index < 4 else "robust_network_design"},

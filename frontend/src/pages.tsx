@@ -283,7 +283,7 @@ export function ModelDialog({ model, onClose, onSave }: {
         <label className="field"><span>Top P</span><input type="number" min="0.0001" max="1" step="any" placeholder="Provider default" value={topP} onChange={e => setTopP(e.target.value)} /></label>
         <label className="field"><span>Top K</span><input type="number" min="0" max="100000" step="1" placeholder="Provider default" value={topK} onChange={e => setTopK(e.target.value)} /></label>
         <label className="field"><span>Min P</span><input type="number" min="0" max="1" step="any" placeholder="Provider default" value={minP} onChange={e => setMinP(e.target.value)} /></label>
-        <label className="field"><span>Reasoning effort</span><select value={reasoningEffort} onChange={e => setReasoningEffort(e.target.value)}><option value="none">None</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <label className="field"><span>Reasoning effort</span><select value={reasoningEffort} onChange={e => setReasoningEffort(e.target.value)}><option value="none">None</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option></select></label>
         <label className="field"><span>Enable thinking</span><select value={thinking} onChange={e => setThinking(e.target.value)}><option value="default">Provider default</option><option value="true">Enabled</option><option value="false">Disabled</option></select></label>
       </div>
       {error && <div className="inline-error">{error}</div>}

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from hashlib import sha256
-import importlib
 import json
 import logging
 import math
@@ -16,7 +15,7 @@ import threading
 import time
 from typing import Any
 
-from backend.core.catalog import DATASET_VERSION, MODULES, catalog_hash, estimate_tokens, generate_catalog, grade_case, select_suite
+from backend.core.catalog import DATASET_VERSION, MODULES, catalog_hash, estimate_tokens, generate_catalog, grade_case, select_suite, case_module
 from backend.core.resource_lock import resource_lease
 from backend.core.scoring import summarize
 from backend.providers.openai import Completion, MockProvider, ProviderError, make_provider
@@ -604,7 +603,7 @@ class BenchmarkRunner:
         return Sample("", {"score": None, "status": "benchmark_error", "details": "Unexpected retry exhaustion"}, {})
 
     async def _agentic(self, case: dict, provider, manifest: dict, cancel_event: asyncio.Event, repetition: int, max_tokens: int, timeout: float) -> Sample:
-        mod = importlib.import_module("benchmark.agentic")
+        mod = case_module(case)
         session = mod.create_session(case)
         protocol = manifest["tool_protocol"]
         calls = []

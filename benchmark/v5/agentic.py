@@ -139,3 +139,8 @@ def generate(seed):
 
 reference = domain.reference
 grade = domain.grade
+create_session = domain.create_session
+tool_definitions = domain.tool_definitions
+execute = domain.execute
+assess = domain.assess
+reference_plan = domain.reference_plan
