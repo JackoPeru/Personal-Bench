@@ -146,15 +146,16 @@ def test_truncated_unicode_response_is_bounded_by_bytes_and_preserves_length():
 
 def test_per_run_max_tokens_scales_and_timeout_multiplier_is_recorded():
     case = _case("R04")
+    token_budget = case["max_tokens"] + 2048
     model = {
         "id": "safe-test-model", "name": "safe",
         "base_url": "mock://local", "tool_protocol": "native",
         "context_window": 262144,
     }
-    manifest = build_manifest(model, test_ids=[case["id"]], max_tokens=8192,
+    manifest = build_manifest(model, test_ids=[case["id"]], max_tokens=token_budget,
                               timeout_multiplier=2.5, reasoning_effort="high",
                               enable_thinking=True, top_p=0.8, min_p=0.05, top_k=40)
-    assert manifest["max_tokens"] == 8192
+    assert manifest["max_tokens"] == token_budget
     assert manifest["timeout_multiplier"] == 2.5
     assert manifest["enable_thinking"] is True
     assert manifest["reasoning_effort"] == "high"
@@ -163,7 +164,7 @@ def test_per_run_max_tokens_scales_and_timeout_multiplier_is_recorded():
         case, model, provider, manifest, asyncio.Event(), 0,
     ))
     assert verdict.grade["score"] == 1.0
-    assert provider.options["max_tokens"] == 8192
+    assert provider.options["max_tokens"] == token_budget
     assert provider.options["timeout"] == pytest.approx(case["timeout"] * 2.5)
     assert provider.options["top_p"] == 0.8
     assert provider.options["top_k"] == 40
