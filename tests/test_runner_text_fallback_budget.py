@@ -9,7 +9,7 @@ import pytest
 from backend.core.catalog import generate_catalog, reference_answer
 from backend.core.runner_runtime import BenchmarkRunner, _decode_tool_text, _completion_truncated, build_manifest
 from backend.providers.openai import Completion
-from benchmark import agentic
+from benchmark.v52 import agentic
 
 
 def _case(id_: str) -> dict:
@@ -29,23 +29,23 @@ def _manifest() -> dict:
 
 
 @pytest.mark.parametrize("content", [
-    '{"tool":"inspect_state","arguments":{}}',
-    '[{"name":"inspect_state","arguments":{}}]',
-    '<tool_call>{"tool":"inspect_state","arguments":{}}</tool_call>',
-    '<function=inspect_state>{}</function>',
-    '```json\n{"name":"inspect_state","arguments":{}}\n```',
+    '{"tool":"certify_policy","arguments":{}}',
+    '[{"name":"certify_policy","arguments":{}}]',
+    '<tool_call>{"tool":"certify_policy","arguments":{}}</tool_call>',
+    '<function=certify_policy>{}</function>',
+    '```json\n{"name":"certify_policy","arguments":{}}\n```',
 ])
 def test_text_parser_accepts_all_supported_formats(content):
     tools = agentic.tool_definitions(_case("A02"))
     assert _decode_tool_text(content, tools) == [
-        {"name": "inspect_state", "arguments": {}}
+        {"name": "certify_policy", "arguments": {}}
     ]
 
 
 @pytest.mark.parametrize("content", [
     "", "not json", "{}", "[]", '{"tool":"not_declared","arguments":{}}',
-    '{"tool":"inspect_state","arguments":[1]}',
-    '{"tool":"inspect_state","arguments":"not json"}',
+    '{"tool":"certify_policy","arguments":[1]}',
+    '{"tool":"certify_policy","arguments":"not json"}',
     '<tool_call>{broken</tool_call>',
     '<function=evil>{}</function>',
 ])

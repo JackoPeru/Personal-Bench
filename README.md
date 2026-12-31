@@ -2,13 +2,11 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
-**NOEMA-100 v5.2-pilot2** è un checkout di calibrazione. La suite `frontier` seleziona 17 candidati in tutte e sette le categorie. Consente il confronto rispetto ai risultati v5.1 sugli stessi ID. [Protocollo del pilota](docs/FRONTIER_PILOT.md)
+**NOEMA-100 v5.2** riscrive le 100 prove in tutte e sette le categorie. Nella v5.1 DeepSeek V4.1 Flash ha ottenuto 98,31 sui 93 tentativi valutabili, con sette troncamenti. Nella v5.2 i verificatori chiedono decisioni valide per più scenari, simulazioni a stato e test eseguibili su istanze nascoste. [Protocollo e manifest](docs/BENCHMARK_PROTOCOL.md) · [Manifest v5.2](benchmark/manifests/noema-v5.2-seed100.json)
 
-**NOEMA-100 v5.1** mantiene 100 prove nelle sette categorie. Riscrive le 20 prove di ragionamento e le 20 di programmazione con 15 famiglie di problemi. Le 15 prove di debugging usano gruppi di regressioni scelti per intercettare implementazioni parzialmente corrette.
+`--suite full` esegue tutte le prove. `--suite frontier` seleziona 17 ID in tutte le categorie per un confronto preliminare con la v5.1. Il 40–45% è l'obiettivo di calibrazione sui modelli che raggiungono almeno 90 sulla baseline. La conferma richiede run reali abbinati con copertura completa. [Confronto dei report](docs/FRONTIER_PILOT.md)
 
-Il **40–45%** è l'obiettivo empirico per i modelli che ottengono il 90–95% sulla v4. Il confronto richiede coppie di run dello stesso modello con copertura completa. `python -m scripts.calibrate --pair v4.json v51.json` controlla le condizioni dei report e calcola il divario complessivo e per categoria. [Protocollo di calibrazione](docs/BENCHMARK_PROTOCOL.md#calibrazione-v4-v51)
-
-Le edizioni di riferimento sono la v4 al commit `6115424` e la v5.0 al commit `47c183d`. [Manifest v4.0](benchmark/manifests/noema-v4.0-seed100.json) · [Manifest v5.0](benchmark/manifests/noema-v5.0-seed100.json)
+Le edizioni precedenti sono disponibili ai commit `6115424` (v4), `47c183d` (v5.0) e `8088063` (v5.1). [Manifest storici](benchmark/manifests/)
 
 Il software mantiene versione `0.1.0`. La valutazione è locale. Un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
 

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "5.2-pilot2"
+DATASET_VERSION = "5.2"
 _PILOT_IDS = {
     "reasoning": ("R01", "R02", "R03", "R04", "R05", "R09", "R10", "R11"),
     "programming": ("P01", "P02", "P03", "P04"),
@@ -72,6 +72,8 @@ def _json_output_limit_violation(response: str) -> str | None:
 
 
 def _module(category: str, version: str, test_id: str | None = None):
+    if version == "5.2":
+        return import_module(f"benchmark.v52.{category}")
     if version in ("5.2-pilot", "5.2-pilot2"):
         ids = _FIRST_PILOT_IDS if version == "5.2-pilot" else _PILOT_IDS
         if test_id is not None and test_id in ids.get(category, ()):
@@ -89,24 +91,12 @@ def generate_catalog(seed: int = 100) -> tuple[dict[str, Any], ...]:
     tests: list[dict[str, Any]] = []
     for category, prefix, count in MODULES:
         module = _module(category, DATASET_VERSION)
-        batch = module.generate(seed, v5=True) if category == "long_context" else module.generate(seed)
-        ids = _PILOT_IDS.get(category, ())
-        if ids:
-            pilot = _module(category, DATASET_VERSION, ids[0]).generate(seed)
-            if tuple(test["id"] for test in pilot) != ids:
-                raise ValueError(f"{category}: incorrect pilot coverage")
-            replacements = {test["id"]: test for test in pilot}
-            batch = [replacements.get(test["id"], test) for test in batch]
+        batch = module.generate(seed)
         expected = [f"{prefix}{i:02d}" for i in range(1, count + 1)]
         actual = [t["id"] for t in batch]
         if actual != expected:
             raise ValueError(f"{category}: expected {expected}, got {actual}")
         for test in batch:
-            if test.get("version") in {"5.0", "5.1"}:
-                metadata = test["metadata"]
-                if "version" in metadata:
-                    metadata = {**metadata, "version": DATASET_VERSION}
-                test = {**test, "version": DATASET_VERSION, "metadata": metadata}
             if test.get("category") != category:
                 raise ValueError(f"Incorrect category for {test['id']}")
             if test.get("version") != DATASET_VERSION:
@@ -147,8 +137,10 @@ def source_hashes() -> dict[str, str]:
             raise ValueError(f"Cannot fingerprint {category}")
         with open(path, "rb") as file:
             result[category] = sha256(file.read()).hexdigest()
-        for version, suffix, categories in (("5.0", "v5", _V5_MODULES), ("5.1", "v51", _V51_MODULES)):
-            if category in categories:
+        for version, suffix, categories in (
+            ("5.0", "v5", _V5_MODULES), ("5.1", "v51", _V51_MODULES), ("5.2", "v52", None),
+        ):
+            if categories is None or category in categories:
                 source = _module(category, version).__file__
                 if not source:
                     raise ValueError(f"Cannot fingerprint {version} {category}")
@@ -170,6 +162,7 @@ def source_hashes() -> dict[str, str]:
         "scoring_engine": Path(__file__).with_name("scoring.py"),
         "execution_engine": Path(__file__).with_name("runner.py"),
         "resource_serialization": Path(__file__).with_name("resource_lock.py"),
+        "v52_common": Path(import_module("benchmark.v52.common").__file__),
     }.items():
         result[key] = sha256(source.read_bytes()).hexdigest()
     return result
@@ -234,10 +227,12 @@ def category_from_suite(suite: str) -> str | None:
 
 
 def select_suite(cases, suite: str) -> list[dict[str, Any]]:
-    """Select a normal category or the two-category calibration pilot."""
+    """Select a category, the full suite, or the seven-category calibration subset."""
     category = category_from_suite(suite)
     if category == "frontier":
-        return [case for case in cases if case["metadata"].get("task_type") == "private_frontier_pilot"]
+        return [case for case in cases
+                if (case["version"] == "5.2" and case["id"] in _PILOT_IDS[case["category"]])
+                or case["metadata"].get("task_type") == "private_frontier_pilot"]
     if category == "coding":
         return [case for case in cases if case["category"] in {"programming", "debugging"}]
     return [case for case in cases if category is None or case["category"] == category]

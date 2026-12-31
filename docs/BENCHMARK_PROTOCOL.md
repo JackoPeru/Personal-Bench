@@ -1,20 +1,20 @@
-# Protocollo NOEMA-100 Dataset v5.1
+# Protocollo NOEMA-100 Dataset v5.2
 
 ## Catalogo e isolamento degli oracoli
 
-La v5.1 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Il catalogo seleziona i generatori e verificatori della versione corrente. La versione e l'hash del dataset identificano una coorte di risultati.
+La v5.2 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Tutti usano specifiche o istanze nuove. La versione e l'hash del dataset identificano una coorte di risultati.
 
-| Categoria | Operazioni richieste dalla v5.1 |
+| Categoria | Operazioni richieste dalla v5.2 |
 |---|---|
-| Ragionamento | Cinque famiglie richiedono politiche adattive di ispezione, percorsi minimax, inferenza causale in presenza di selezione, robustezza di votazioni o diagnosi combinatoria. Gli oracoli verificano numeri esatti, testimoni o politiche secondo il contratto della prova. |
-| Programmazione | Dieci famiglie includono grafi temporali, parsing pesato, flussi con costi negativi, topologia, instradamento temporale, scheduling, allineamento, minimax, ordinamenti vincolati e allocazione di scorte. Ogni prova adotta una variante esplicita, con tre istanze indipendenti in ciascun input nascosto. |
-| Debugging | Correggere il codice di dominio e il registro delle versioni ramificate. Le condizioni dipendono anche da testo e booleani nelle versioni precedenti. I cinque gruppi di regressione sono scelti contro mutanti che lasciano singoli difetti attivi. |
-| Agentic | Selezionare permesso, finestra e piano, poi risolvere la logistica del recupero e il passaggio di custodia. I dati dei due passaggi compaiono dopo la riconciliazione e dopo il completamento operativo. Il limite è di 18 turni e il verificatore legge lo stato simulato. |
-| Contesto lungo | Ricostruire le fonti valide, applicare due piani e scegliere da quale stato finale far partire il terzo. Ogni ripristino usa il valore d'archivio originario. Il verificatore valuta tre esiti, tre tracce, la scelta del piano di partenza e la scelta finale. Le fasce nominali sono 8k, 16k, 32k e 64k token. |
-| Reliability | Risolvere lo stesso quesito prima e dopo aver deliberato le istanze secondo revisione, data e quorum. Ogni pannello valuta risposta, stato, evidenza e Brier score. Il report riporta la media del Brier score dei pannelli validi. |
-| Instruction following | Applicare due piani e usare il migliore come stato di partenza per transazioni atomiche con vincoli pre e post modifica. Il verificatore valuta i tre risultati, il registro delle transazioni e le due scelte. |
+| Ragionamento | Cinque famiglie combinano induzione da griglie corrotte, progetto di rete con riparazioni, sostituzione di componenti sotto guasti correlati, riconciliazione di audit contraddittori e scheduling a due fasi. Gli output includono testimoni, valori e conteggi esatti secondo il contratto. |
+| Programmazione | Dieci famiglie includono grafi versionati, allineamento a tre sequenze, geometria temporale, grammatiche ambigue, ricorso in più scenari, giochi con risorse e conteggi di cammini periodici. Ogni prova ha otto input nascosti da due istanze, generati dal seed. |
+| Debugging | Correggere il codice di dominio e le fusioni tra versioni. Le condizioni leggono risultati di dominio reali dallo stato unito dei genitori, prima di applicare gli aggiornamenti del nodo. Conflitti e revoche si propagano ai discendenti. Venti dossier nascosti sono divisi in quattro gruppi per prova. |
+| Agentic | Certificare un albero valido in tutti i mondi con rami a spesa e risorse variabili. Poi, con le letture effettive, eseguire il piano e chiudere il registro. L'obiettivo può essere costo massimo, costo atteso esatto o rimpianto massimo. |
+| Contesto lungo | Ricostruire tre stati tramite alias, autorizzazioni e revisioni che valgono a date diverse. Scegliere una riparazione comune più una riserva distinta per scenario sotto vincoli di squadra, canale e costo. Le fasce nominali sono 8k, 16k, 32k e 64k token. |
+| Reliability | Ricostruire tabelle congiunte da margini e vincoli interi lineari e non lineari. Contare le soluzioni e trovare gli estremi in due pannelli con audit diversi. Entrambi mantengono lo scoring di risposta, stato, evidenza e Brier. |
+| Instruction following | Selezionare revisioni, regolare lotti con riserve e liquidità riciclabile e calcolare un replay controfattuale di ogni turno dallo stato precedente al commit. |
 
-Per P01–P20 e D01–D15 il timeout predefinito della richiesta al modello è 600 secondi. Il limite per esecuzione nella sandbox è rispettivamente di 6 e 8 secondi. Ogni prova P contiene 10 input privati da tre istanze ciascuno. Gli esempi pubblici documentano il contratto. La sandbox isola ogni input valutato e conserva la risposta attesa sul processo host.
+I limiti per prova sono riportati nel catalogo. Il limite di esecuzione per input nella sandbox è di 6 secondi per la programmazione e 8 secondi per il debugging. Gli esempi pubblici documentano il contratto. La sandbox isola ogni input valutato e conserva la risposta attesa sul processo host.
 
 Ogni caso include ID stabile, titolo, difficoltà, versione, seed, prompt, token budget, timeout, criteri/metadati e oracoli privati. La serializzazione pubblica usa un elenco esplicito di chiavi ammesse. Le prove di programmazione e debugging includono esempi pubblici e test nascosti. Le simulazioni agentiche verificano lo stato finale.
 
@@ -46,23 +46,20 @@ Un manifest per run registra snapshot modello, versione e hash dataset, seed, te
 
 Due run sono direttamente comparabili solo se coincidono versione/hash dataset, ID previsti, seed, ripetizioni, temperatura, token budget, timeout e protocollo strumenti, insieme alle condizioni pertinenti di engine, quantizzazione, hardware e finestra di contesto. Le varianti con condizioni diverse restano consultabili e affiancabili, ma il confronto indica `comparable=false`. Il benchmark non equipara automaticamente il tool calling nativo al protocollo JSON.
 
-## Calibrazione v4–v5.1
+## Calibrazione v5.2
 
-L'obiettivo empirico è osservare il 40–45% sulla v5.1 per sistemi che raggiungono il 90–95% sulla v4. Usa la v4 dal commit `6115424` e la v5.1 dai rispettivi checkout, con lo stesso modello, engine, quantizzazione, hardware, finestra di contesto, immagine Docker e protocollo strumenti. In ciascun checkout usa il modello configurato per quel sistema.
+Il report DeepSeek V4.1 Flash sulla v5.1 ha registrato 98,3138 sui 93 tentativi valutati. Sette prove di ragionamento si sono interrotte al limite di token. Il risultato diagnostico su tutte le 100 prove era 91,4318. La v5.2 aumenta la difficoltà delle specifiche anche nelle categorie con copertura completa.
+
+L'obiettivo empirico è osservare il 40–45% sulla v5.2 per sistemi al 90–95% sulla v4 o almeno al 90% sulla v5.1. Usa lo stesso modello, endpoint, quantizzazione, hardware, finestra di contesto, immagine Docker e protocollo strumenti nei due checkout.
 
 ```bash
 noema run --model MODEL_UUID --suite full --repeats 3 --seed 100 --temperature 0
+python -m scripts.calibrate --pair v51-seed100.json v52-seed100.json
 ```
 
-Dopo aver esportato i report JSON, passali al comando di calibrazione nel checkout v5.1.
+Il comando ricava lo score dalle righe originali e verifica impostazioni abbinate, 100 ID, ripetizioni complete e provider reale. Mostra il divario complessivo e per categoria. Gli override di token o timeout devono coincidere in una coppia. Se entrambi usano i valori predefiniti questi fanno parte del protocollo della relativa edizione e il comando lo segnala. Ripeti su un seed separato per controllare che il divario regga su altre istanze.
 
-```bash
-python -m scripts.calibrate --pair v4-seed100.json v51-seed100.json --pair v4-seed2027.json v51-seed2027.json
-```
-
-Il comando ricava lo score dalle righe originali e verifica impostazioni abbinate, 100 ID, ripetizioni complete e provider reale. Mostra il divario in punti per categoria e per run. Una coppia v5.0–v5.1 è ammessa per misurare l'incremento rispetto alla prima v5. L'indicatore 40–45% si applica ai soli run con baseline v4 compresa tra 90 e 95.
-
-Gli override di token o timeout devono coincidere in una coppia. Se entrambi usano i valori predefiniti, questi fanno parte del protocollo della relativa edizione e il comando lo segnala. Ripeti su un seed non usato per calibrare. Le soluzioni di riferimento e i mutanti misurano il comportamento del verificatore. La fascia empirica si misura sui modelli di riferimento.
+I riferimenti e i mutanti misurano il comportamento dei verificatori. La fascia empirica si misura sui modelli reali. Con copertura parziale, `scripts.diagnose_run` mostra la copertura e il confronto sui soli risultati abbinati della suite `frontier`. [Procedura per gli stessi 17 ID](FRONTIER_PILOT.md)
 
 ## Timing e limiti di misura
 

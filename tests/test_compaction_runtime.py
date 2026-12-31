@@ -9,7 +9,7 @@ import pytest
 from backend.core import runner_runtime as runner
 from backend.core.catalog import reference_answer, test_by_id as lookup
 from backend.providers.openai import Completion, MockProvider, ProviderError
-from benchmark import agentic
+from benchmark.v5 import agentic
 
 
 def manifest(**overrides):
@@ -48,7 +48,8 @@ def native_call(action, index=1):
 
 
 def agent_case(steps=15):
-    case = deepcopy(lookup("A02", 100))
+    # This fixture keeps the exchange sizes used by the context-boundary tests.
+    case = next(case for case in agentic.generate(100) if case["id"] == "A02")
     case["metadata"]["max_steps"] = steps
     case["_private_marker"] = "hidden-oracle-marker"
     return case

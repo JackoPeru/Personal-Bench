@@ -106,8 +106,8 @@ def compare_pilot(baseline, candidate):
     from scripts.calibrate import _MODEL, _SETTINGS as run_settings, _setting
 
     old, new = diagnose(baseline), diagnose(candidate)
-    if old["dataset_version"] != "5.1" or new["dataset_version"] not in {"5.2-pilot", "5.2-pilot2"}:
-        raise ValueError("Expected v5.1 baseline and a v5.2 pilot candidate")
+    if old["dataset_version"] != "5.1" or new["dataset_version"] not in {"5.2-pilot", "5.2-pilot2", "5.2"}:
+        raise ValueError("Expected a v5.1 baseline and a v5.2 frontier run")
     if old["synthetic"] is not False or new["synthetic"] is not False:
         raise ValueError("Pilot comparison requires real runs")
     before, after = [report["run"]["manifest"] for report in (baseline, candidate)]

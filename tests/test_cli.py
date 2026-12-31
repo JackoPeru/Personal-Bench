@@ -42,8 +42,9 @@ def test_cli_full_model_workflow(tmp_path):
     assert len(history) >= 2
 
 
-def test_cli_validate_partial_when_sandbox_missing(tmp_path):
-    report = _command(tmp_path, "validate", exit_code=None)
+def test_cli_validate_partial_when_sandbox_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCKER_HOST", f"unix://{tmp_path / 'unavailable.sock'}")
+    report = _command(tmp_path, "validate", exit_code=2)
     assert report["test_count"] == 100
-    assert (report["validation_status"] == "partial" and len(report["reference_unsupported"]) == 35) or (
-        report["validation_status"] == "complete" and not report["reference_unsupported"])
+    assert report["validation_status"] == "partial"
+    assert len(report["reference_unsupported"]) == 35

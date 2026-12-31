@@ -40,7 +40,7 @@ assert not default_db.exists(), 'Explicit TestClient created default DB'
 with TestClient(standalone) as client:
     response = client.get('/api/health')
     assert response.status_code == 200
-    assert response.json()['dataset_version'] == '5.2-pilot2'
+    assert response.json()['dataset_version'] == '5.2'
     assert explicit_db.exists()
     assert client.app.state.store.path == explicit_db
     assert client.app.state.runner.store.path == explicit_db

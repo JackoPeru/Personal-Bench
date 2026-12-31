@@ -1,5 +1,11 @@
 # Changelog
 
+## Dataset v5.2
+
+- Rinnovate tutte le 100 prove. I nuovi contratti includono ricorso sotto vincoli, stato ramificato, certificazioni di politiche, prove d'archivio a tre date e audit non lineari.
+- Aggiunta la selezione `frontier` per confrontare 17 ID in tutte le categorie con la v5.1. Il comando di calibrazione accetta anche confronti completi v5.1–v5.2.
+- Aggiunto il profilo `reasoning_effort=max` alla CLI, all'API e alla dashboard.
+
 ## Dataset v5.1
 
 - Scritti 40 nuovi problemi di ragionamento e programmazione con 15 famiglie di algoritmi e decisioni.

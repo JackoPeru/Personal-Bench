@@ -1,4 +1,4 @@
-"""Release contract for the expert NOEMA-100 v5.2 pilot catalog.
+"""Release contract for the expert NOEMA-100 v5.2 catalog.
 
 This is not a model-capability claim. It checks the authored dataset: all 100
 case IDs, fully versioned prompts, deterministic private oracles, historical
@@ -88,9 +88,9 @@ def test_historical_v2_dataset_can_be_recomputed_from_archived_oracles():
 
 def test_v5_manifest_matches_every_executable_source():
     manifest = json.loads((ROOT / "benchmark" / "manifest.json").read_text(encoding="utf-8"))
-    snapshot = ROOT / "benchmark" / "manifests" / "noema-v5.2-pilot2-seed100.json"
+    snapshot = ROOT / "benchmark" / "manifests" / "noema-v5.2-seed100.json"
     assert manifest == json.loads(snapshot.read_text(encoding="utf-8"))
-    assert DATASET_VERSION == "5.2-pilot2"
+    assert DATASET_VERSION == "5.2"
     assert manifest["dataset_version"] == DATASET_VERSION
     assert manifest["sha256"] == catalog_hash(100)
     assert manifest["sha256"] != FROZEN_V2_HASH
@@ -153,7 +153,7 @@ def test_every_v5_case_differs_from_its_archived_v2_prompt():
     for case in cases:
         public = public_case(case)
         assert case["id"] in archived
-        assert public["version"] == "5.2-pilot2", case["id"]
+        assert public["version"] == "5.2", case["id"]
         assert public["difficulty"] in {"expert", "very_hard"}, case["id"]
         assert hashlib.sha256(public["prompt"].encode("utf-8")).hexdigest() != archived[case["id"]]["prompt_sha256"], case["id"]
         assert public["category"] == case["category"]
@@ -180,7 +180,7 @@ def test_v5_reference_oracles_and_nontrivial_negative_baseline(seed: int):
         for n in range(1, count + 1)
     ]
     for case in catalog:
-        assert case["version"] == "5.2-pilot2", (seed, case["id"])
+        assert case["version"] == "5.2", (seed, case["id"])
         reference = reference_answer(case)
         assert isinstance(reference, str) and reference.strip(), (seed, case["id"])
         if case["category"] in {"programming", "debugging"}:
@@ -213,3 +213,24 @@ def test_seeded_v5_public_data_changes_with_seed():
         changed += 1
     assert changed == 100
     assert catalog_hash(100) != catalog_hash(101)
+
+
+@pytest.mark.parametrize("seed", [100, 2027])
+def test_v52_debugging_batches_fit_the_sandbox_and_expose_each_journal_fault(seed):
+    from benchmark.v52 import debugging
+
+    def compact(data):
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+    for case in debugging.generate(seed):
+        for start in range(0, len(case["_hidden_tests"]), 5):
+            batch = case["_hidden_tests"][start:start + 5]
+            expected = case["_hidden_expected"][start:start + 5]
+            assert len(compact({"tests": batch}).encode()) <= 65536, case["id"]
+            assert len(compact(expected).encode()) <= 65536, case["id"]
+
+        payload = compact({"tests": case["_hidden_tests"]})
+        for mutant in case["_negative_mutants"]:
+            authored_code = {}
+            exec(mutant, authored_code)
+            assert json.loads(authored_code["solve"](payload)) != case["_hidden_expected"], case["id"]

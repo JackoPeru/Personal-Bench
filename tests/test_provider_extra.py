@@ -23,7 +23,7 @@ from backend.core.runner import BenchmarkRunner, build_manifest
 from backend.core.scoring import compare_manifests, summarize
 from backend.providers.openai import OpenAIProvider, ProviderError
 from backend.storage.db import Store
-from benchmark.agentic import reference_plan
+from benchmark.v52.agentic import reference_plan
 
 
 def _model(base_url: str, name: str = "simple", **extra) -> dict:
@@ -43,7 +43,7 @@ def _model(base_url: str, name: str = "simple", **extra) -> dict:
 def loopback_openai(*, seed: int = 123):
     cases = generate_catalog(seed)
     answers = {c["prompt"]: reference_answer(c) for c in cases if c["category"] != "agentic"}
-    plans = {c["id"]: reference_plan(c) for c in cases if c["category"] == "agentic"}
+    plans = {c["prompt"]: reference_plan(c) for c in cases if c["category"] == "agentic"}
     lock = threading.Lock()
     state = {
         "requests": [], "counts": {}, "active": 0, "max_active": 0,
@@ -112,8 +112,7 @@ def loopback_openai(*, seed: int = 123):
                 messages = body["messages"]
                 intro = messages[0]["content"]
                 if model in {"native", "native_retry", "native_slow", "json_batch", "json_step"}:
-                    case_id = intro.split("Scenario ", 1)[1][:3]
-                    plan = plans[case_id]
+                    plan = next(plan for prompt, plan in plans.items() if intro.startswith(prompt))
                     if model in {"native", "native_retry", "native_slow"}:
                         index = sum(msg["role"] == "tool" for msg in messages)
                         action = plan[index] if index < len(plan) else None

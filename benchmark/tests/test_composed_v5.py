@@ -4,18 +4,18 @@ import json
 
 import pytest
 
-from backend.core.catalog import generate_catalog, grade_case, reference_answer
+from backend.core.catalog import grade_case, reference_answer
 from backend.core.scoring_runtime import _brier_from_result
-from benchmark import agentic, debugging
+from benchmark import debugging, long_context
 from benchmark.tests.test_long_context_hard_v3 import (
     authenticated_business_rows, independent_answer, independent_replay,
 )
-from benchmark.v5 import instruction_following, programming
+from benchmark.v5 import agentic, debugging as debug_v5, instruction_following, programming, reliability
 
 
 @pytest.fixture(scope="module")
 def cases():
-    return generate_catalog(100)
+    return debug_v5.generate(100) + agentic.generate(100) + reliability.generate(100)
 
 
 def test_portfolio_reference_and_outage_depend_on_primary():
@@ -59,7 +59,7 @@ def test_debug_journal_verifies_hidden_behavior_and_preserves_partial_grading(ca
 @pytest.mark.parametrize("seed", [100, 2027])
 def test_long_context_fork_has_independently_recomputed_public_evidence(seed):
     changed_by_reset = 0
-    for case in generate_catalog(seed):
+    for case in long_context.generate(seed, v5=True):
         if case["category"] != "long_context":
             continue
         prompt = case["prompt"]
