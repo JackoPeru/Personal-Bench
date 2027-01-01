@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-DATASET_VERSION = "5.2"
+DATASET_VERSION = "5.3"
 _PILOT_IDS = {
     "reasoning": ("R01", "R02", "R03", "R04", "R05", "R09", "R10", "R11"),
     "programming": ("P01", "P02", "P03", "P04"),
@@ -72,6 +72,8 @@ def _json_output_limit_violation(response: str) -> str | None:
 
 
 def _module(category: str, version: str, test_id: str | None = None):
+    if version == "5.3":
+        return import_module(f"benchmark.v53.{category}")
     if version == "5.2":
         return import_module(f"benchmark.v52.{category}")
     if version in ("5.2-pilot", "5.2-pilot2"):
@@ -138,7 +140,8 @@ def source_hashes() -> dict[str, str]:
         with open(path, "rb") as file:
             result[category] = sha256(file.read()).hexdigest()
         for version, suffix, categories in (
-            ("5.0", "v5", _V5_MODULES), ("5.1", "v51", _V51_MODULES), ("5.2", "v52", None),
+            ("5.0", "v5", _V5_MODULES), ("5.1", "v51", _V51_MODULES),
+            ("5.2", "v52", None), ("5.3", "v53", None),
         ):
             if categories is None or category in categories:
                 source = _module(category, version).__file__
@@ -163,6 +166,7 @@ def source_hashes() -> dict[str, str]:
         "execution_engine": Path(__file__).with_name("runner.py"),
         "resource_serialization": Path(__file__).with_name("resource_lock.py"),
         "v52_common": Path(import_module("benchmark.v52.common").__file__),
+        "v53_common": Path(import_module("benchmark.v53.common").__file__),
     }.items():
         result[key] = sha256(source.read_bytes()).hexdigest()
     return result
@@ -231,7 +235,7 @@ def select_suite(cases, suite: str) -> list[dict[str, Any]]:
     category = category_from_suite(suite)
     if category == "frontier":
         return [case for case in cases
-                if (case["version"] == "5.2" and case["id"] in _PILOT_IDS[case["category"]])
+                if (case["version"] in {"5.2", "5.3"} and case["id"] in _PILOT_IDS[case["category"]])
                 or case["metadata"].get("task_type") == "private_frontier_pilot"]
     if category == "coding":
         return [case for case in cases if case["category"] in {"programming", "debugging"}]

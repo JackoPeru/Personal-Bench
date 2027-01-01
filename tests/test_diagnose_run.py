@@ -35,12 +35,16 @@ def test_duplicate_and_invalid_score_are_rejected():
         diagnose(report)
 
 
-def test_pilot_does_not_count_truncated_attempts_as_model_errors():
+@pytest.mark.parametrize(("baseline_version", "candidate_version"), [
+    ("5.1", "5.2-pilot"),
+    ("5.2", "5.3"),
+])
+def test_pilot_does_not_count_truncated_attempts_as_model_errors(baseline_version, candidate_version):
     from copy import deepcopy
     from scripts.diagnose_run import compare_pilot
 
     baseline, candidate = _report(), _report()
-    for report, version in ((baseline, "5.1"), (candidate, "5.2-pilot")):
+    for report, version in ((baseline, baseline_version), (candidate, candidate_version)):
         report["run"]["manifest"].update(dataset_version=version, seed=100, synthetic=False)
     candidate["run"]["manifest"]["suite"] = "frontier"
     candidate["results"][0]["score"] = .5

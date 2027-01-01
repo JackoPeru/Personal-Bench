@@ -1,5 +1,10 @@
 # Changelog
 
+## Dataset v5.3
+
+- Rafforzate le 100 prove con scelte adattive dopo informazioni incomplete, dipendenze tra versioni, quorum soggetti a rollback e piani condivisi tra più scenari.
+- Aggiornati i confronti di calibrazione per usare la v5.3 con le baseline precedenti.
+
 ## Dataset v5.2
 
 - Rinnovate tutte le 100 prove. I nuovi contratti includono ricorso sotto vincoli, stato ramificato, certificazioni di politiche, prove d'archivio a tre date e audit non lineari.

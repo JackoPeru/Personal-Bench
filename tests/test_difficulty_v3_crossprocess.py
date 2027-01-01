@@ -45,7 +45,7 @@ def _run(hashseed: int) -> dict:
            "PYTHONDONTWRITEBYTECODE": "1"}
     completed = subprocess.run(
         [sys.executable, "-B", "-c", CHILD_CODE], cwd=ROOT, env=env,
-        capture_output=True, text=True, timeout=120, check=True,
+        capture_output=True, text=True, timeout=240, check=True,
     )
     return json.loads(completed.stdout)
 

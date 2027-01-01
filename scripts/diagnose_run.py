@@ -106,8 +106,11 @@ def compare_pilot(baseline, candidate):
     from scripts.calibrate import _MODEL, _SETTINGS as run_settings, _setting
 
     old, new = diagnose(baseline), diagnose(candidate)
-    if old["dataset_version"] != "5.1" or new["dataset_version"] not in {"5.2-pilot", "5.2-pilot2", "5.2"}:
-        raise ValueError("Expected a v5.1 baseline and a v5.2 frontier run")
+    valid_baselines = {
+        "5.2-pilot": {"5.1"}, "5.2-pilot2": {"5.1"}, "5.2": {"5.1"}, "5.3": {"5.1", "5.2"},
+    }
+    if old["dataset_version"] not in valid_baselines.get(new["dataset_version"], set()):
+        raise ValueError("Expected an earlier baseline paired with a v5.2 or v5.3 frontier run")
     if old["synthetic"] is not False or new["synthetic"] is not False:
         raise ValueError("Pilot comparison requires real runs")
     before, after = [report["run"]["manifest"] for report in (baseline, candidate)]
@@ -157,7 +160,7 @@ def compare_pilot(baseline, candidate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
-    parser.add_argument("--baseline", type=Path, help="Pair a v5.2-pilot report with a v5.1 baseline")
+    parser.add_argument("--baseline", type=Path, help="Pair a frontier report with a v5.1 or v5.2 baseline")
     args = parser.parse_args()
     try:
         report = json.loads(args.report.read_text(encoding="utf-8-sig"))

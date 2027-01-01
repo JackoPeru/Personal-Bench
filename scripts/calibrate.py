@@ -61,9 +61,13 @@ def _setting(manifest: dict, key: str):
 def measure_pair(baseline: dict, candidate: dict) -> dict:
     before, old = _complete(baseline)
     after, new = _complete(candidate)
-    valid_baselines = {"5.1": ("4.0", "5.0"), "5.2": ("4.0", "5.0", "5.1")}
+    valid_baselines = {
+        "5.1": ("4.0", "5.0"),
+        "5.2": ("4.0", "5.0", "5.1"),
+        "5.3": ("4.0", "5.0", "5.1", "5.2"),
+    }
     if before.get("dataset_version") not in valid_baselines.get(after.get("dataset_version"), ()):
-        raise ValueError("Pair an earlier full edition with a v5.1 or v5.2 candidate")
+        raise ValueError("Pair an earlier full edition with a v5.1, v5.2 or v5.3 candidate")
     if before["dataset_hash"] == after["dataset_hash"]:
         raise ValueError("The pair must record distinct dataset hashes")
     differences = [key for key in _SETTINGS if _setting(before, key) != _setting(after, key)]
@@ -77,7 +81,7 @@ def measure_pair(baseline: dict, candidate: dict) -> dict:
 
     scores = delta(old["capability_score"], new["capability_score"])
     v4_target_applies = before["dataset_version"] == "4.0" and 90 <= scores["baseline"] <= 95
-    target_applies = v4_target_applies or (before["dataset_version"] == "5.1" and scores["baseline"] >= 90)
+    target_applies = v4_target_applies or (before["dataset_version"] in {"5.1", "5.2"} and scores["baseline"] >= 90)
     return {
         "provider_model": after["model"]["provider_model"],
         "seed": after["seed"], "repeats": after["repeats"],

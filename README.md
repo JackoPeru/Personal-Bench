@@ -2,11 +2,11 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
-**NOEMA-100 v5.2** riscrive le 100 prove in tutte e sette le categorie. Nella v5.1 DeepSeek V4.1 Flash ha ottenuto 98,31 sui 93 tentativi valutabili, con sette troncamenti. Nella v5.2 i verificatori chiedono decisioni valide per più scenari, simulazioni a stato e test eseguibili su istanze nascoste. [Protocollo e manifest](docs/BENCHMARK_PROTOCOL.md) · [Manifest v5.2](benchmark/manifests/noema-v5.2-seed100.json)
+**NOEMA-100 v5.3** aumenta la difficoltà delle 100 prove in tutte e sette le categorie. Un modello deve gestire letture errate, piani con decisioni condivise, revisioni con quorum e programmi in cui un risultato esatto determina la versione successiva. [Protocollo](docs/BENCHMARK_PROTOCOL.md) · [Manifest v5.3](benchmark/manifests/noema-v5.3-seed100.json)
 
-`--suite full` esegue tutte le prove. `--suite frontier` seleziona 17 ID in tutte le categorie per un confronto preliminare con la v5.1. Il 40–45% è l'obiettivo di calibrazione sui modelli che raggiungono almeno 90 sulla baseline. La conferma richiede run reali abbinati con copertura completa. [Confronto dei report](docs/FRONTIER_PILOT.md)
+`--suite full` esegue tutte le prove. `--suite frontier` seleziona 17 ID in tutte le categorie per un confronto preliminare con la v5.2 o la v5.1. La fascia 40–45% resta un obiettivo empirico e richiede run reali abbinati con copertura completa. [Confronto dei report](docs/FRONTIER_PILOT.md)
 
-Le edizioni precedenti sono disponibili ai commit `6115424` (v4), `47c183d` (v5.0) e `8088063` (v5.1). [Manifest storici](benchmark/manifests/)
+Le edizioni precedenti sono disponibili ai commit `6115424` (v4), `47c183d` (v5.0), `8088063` (v5.1) e `3977296` (v5.2). [Manifest storici](benchmark/manifests/)
 
 Il software mantiene versione `0.1.0`. La valutazione è locale. Un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
 

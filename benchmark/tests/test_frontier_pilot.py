@@ -93,7 +93,7 @@ def test_pilot_uses_the_normal_full_catalog_and_selects_all_seven_categories(mon
     monkeypatch.setattr(runner, "sandbox_image_id", lambda: None)
     manifest = build_manifest({"base_url": "mock://local"}, seed=100, suite="frontier", reasoning_effort="max")
     assert manifest["test_ids"] == identifiers
-    assert manifest["dataset_version"] == "5.2"
+    assert manifest["dataset_version"] == "5.3"
     assert manifest["reasoning_effort"] == "max"
     assert len({case["category"] for case in pilot}) == 7
     for case in pilot:
