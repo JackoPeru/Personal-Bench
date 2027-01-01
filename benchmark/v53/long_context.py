@@ -47,7 +47,7 @@ def _snapshots(archive, header):
             slot = canonical(transfer["key"], day)
             if grant is None or grant["value"] <= 0 or slot is None:
                 continue
-            available = {}
+            available = set()
             for signer in header["signers"]:
                 if signer == blocked:
                     continue
@@ -57,10 +57,7 @@ def _snapshots(archive, header):
                 seat = latest("seat", signer, approval["day"])
                 if seat is None or seat["value"] is None:
                     continue
-                name = seat["value"]
-                evidence = (approval["day"], approval["seq"], signer)
-                if name not in available or evidence > available[name]:
-                    available[name] = evidence
+                available.add(seat["value"])
             if len(available) < 2:
                 continue
             rank = (len(available), grant["value"], transfer["revision"], day, receipt)
@@ -275,8 +272,9 @@ def generate(seed):
         scope = f"REG-{rng.randrange(1000, 9000)}"
         accounts = list("ABCDE")
         signers = [f"Q{i}" for i in range(5)]
+        name_count = 5 if nominal == 8000 else 5 + index // 3
         for _ in range(35):
-            relevant = _archive(rng, scope, accounts, 5 + index // 3, signers)
+            relevant = _archive(rng, scope, accounts, name_count, signers)
             header = {
                 "scope": scope,
                 "signers": signers,
