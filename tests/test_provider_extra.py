@@ -23,7 +23,7 @@ from backend.core.runner import BenchmarkRunner, build_manifest
 from backend.core.scoring import compare_manifests, summarize
 from backend.providers.openai import OpenAIProvider, ProviderError
 from backend.storage.db import Store
-from benchmark.v54.agentic import reference_plan
+from benchmark.v55.agentic import reference_plan
 
 
 def _model(base_url: str, name: str = "simple", **extra) -> dict:

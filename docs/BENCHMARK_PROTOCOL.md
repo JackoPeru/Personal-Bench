@@ -1,20 +1,20 @@
-# Protocollo NOEMA-100 Dataset v5.4
+# Protocollo NOEMA-100 Dataset v5.5
 
 ## Catalogo e isolamento degli oracoli
 
-La v5.4 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Tutti usano specifiche o istanze nuove. La versione e l'hash del dataset identificano una coorte di risultati.
+La v5.5 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Tutti usano specifiche o istanze nuove. La versione e l'hash del dataset identificano una coorte di risultati.
 
-| Categoria | Operazioni richieste dalla v5.4 |
+| Categoria | Operazioni richieste dalla v5.5 |
 |---|---|
-| Ragionamento | Progettare ispezioni minimax con osservazioni falsate, distribuire attivazioni condivise fra guasti, scegliere squadre sovrapposte e minimizzare il rimpianto rispetto a scenari perfettamente noti. |
-| Programmazione | Arbitrare gruppi di modifiche concorrenti confrontando risultati di dominio, rispettare un tetto alle modifiche importate e annullare gli aggiornamenti respinti dal controllo finale. Due nuove famiglie riguardano coppie non incrociate e consegne con passaggio di custodia. Ogni prova contiene otto input nascosti. |
-| Debugging | Correggere il codice di dominio e conservare la cronologia necessaria a riattivare revisioni precedenti alla scadenza dei voti più recenti. Ogni commit deve reggere alla ricusazione separata di ogni firmatario indicato. Venti dossier nascosti sono divisi in quattro gruppi per prova. |
-| Agentic | Certificare e seguire una politica sicura e ottima con al massimo una risposta invertita e, indipendentemente, una lettura mancante. L'assenza di lettura costa risorse aggiuntive. |
-| Contesto lungo | Ricostruire alias e deleghe nel tempo, poi assegnare coppie di posti di approvazione entro capacità condivise fra pratiche. Scegliere una riparazione per ciascuna data che funzioni anche dopo ricusazione. |
-| Reliability | Ricostruire tabelle congiunte da margini aggregati. Contare l'unione degli esiti compatibili con profili di audit alternativi, verificare gli estremi e stimare l'identificabilità in due pannelli. |
-| Instruction following | Pianificare due turni comuni prima di tre scenari e coordinare la chiusura comune e i tetti di prenotazione fra continuazioni. |
+| Ragionamento | Ottimizzare reti di 72 decisioni, contare gli ottimi e ricavarne i testimoni a rango richiesto. Ricalcolare il piano con vincoli modificati e quote di attivazione comuni. |
+| Programmazione | Cinque famiglie valutano reti decisionali, etichettature di alberi, due percorsi sincronizzati, segmentazioni e somme di cammini periodici. Ogni prova contiene otto input nascosti, con istanze di scala diversa. |
+| Debugging | Correggere il codice di dominio e scegliere il miglior sottoinsieme di scritture atomiche sotto tetto di spesa, esclusività e quorum verificati anche dopo ricusazione. Venti dossier nascosti sono divisi in quattro gruppi per prova. |
+| Agentic | Certificare una politica ottima che gestisce un'inversione in ciascuno dei due gruppi di strumenti e una lettura mancante. Eseguire il rimedio e riconciliare il consuntivo. |
+| Contesto lungo | Ricostruire alias e deleghe nel tempo. Assegnare le pratiche una volta sola sulle sei viste, rispettando quote temporali e capacità comuni dei posti di approvazione. |
+| Reliability | Ricostruire tabelle congiunte in una catena di audit sovrapposti. Contare le soluzioni e trovare gli estremi in ciascun pannello sotto una quota globale. |
+| Instruction following | Pianificare sei turni. Dopo il primo rapporto i mondi che rimangono indistinguibili condividono altri due turni, prima della rivelazione finale. |
 
-Il limite di esecuzione per input nella sandbox è di 6 secondi per la programmazione e 8 secondi per il debugging. Gli esempi pubblici documentano il contratto. La sandbox isola ogni input valutato e conserva la risposta attesa sul processo host.
+I conteggi di spazio grezzo considerano le scelte prima di applicare i vincoli. Per esempio, 72 variabili ternarie definiscono `3^72` assegnazioni. L'oracolo con memoria limitata riusa i sottoproblemi e verifica gli ottimi senza enumerare tutte le assegnazioni. Il limite di esecuzione per input in Docker è di 6 secondi per la programmazione e 8 secondi per il debugging.
 
 Ogni caso include ID stabile, titolo, difficoltà, versione, seed, prompt, token budget, timeout, criteri/metadati e oracoli privati. La serializzazione pubblica usa un elenco esplicito di chiavi ammesse. Le prove di programmazione e debugging includono esempi pubblici e test nascosti. Le simulazioni agentiche verificano lo stato finale.
 
@@ -46,15 +46,15 @@ Un manifest per run registra snapshot modello, versione e hash dataset, seed, te
 
 Due run sono direttamente comparabili solo se coincidono versione/hash dataset, ID previsti, seed, ripetizioni, temperatura, token budget, timeout e protocollo strumenti, insieme alle condizioni pertinenti di engine, quantizzazione, hardware e finestra di contesto. Le varianti con condizioni diverse restano consultabili e affiancabili, ma il confronto indica `comparable=false`. Il benchmark non equipara automaticamente il tool calling nativo al protocollo JSON.
 
-## Calibrazione v5.4
+## Calibrazione v5.5
 
-Il report DeepSeek V4.1 Flash sulla v5.1 ha registrato 98,3138 sui 93 tentativi valutati. Sette prove di ragionamento si sono interrotte al limite di token. Il risultato diagnostico su tutte le 100 prove era 91,4318. La v5.4 aggiunge vincoli verificabili e misura l'effetto delle strategie che ignorano i collegamenti fra scenari.
+DeepSeek V4.1 Flash sulla v5.1 ha registrato 98,3138 sui 93 tentativi valutati. Sette prove di ragionamento si sono interrotte al limite di token. Il risultato diagnostico su tutte le 100 prove era 91,4318.
 
-L'obiettivo empirico è osservare il 40–45% per sistemi al 90–95% sulla v4 o almeno al 90% sulla v5.1, v5.2 o v5.3. Usa lo stesso modello, endpoint, quantizzazione, hardware, finestra di contesto, immagine Docker e protocollo strumenti nei due checkout.
+L'obiettivo empirico è osservare il 40–45% per sistemi al 90–95% sulla v4 o almeno al 90% su una baseline v5.1–v5.4. Usa lo stesso modello, endpoint, quantizzazione, hardware, finestra di contesto, immagine Docker e protocollo strumenti nei due checkout.
 
 ```bash
 noema run --model MODEL_UUID --suite full --repeats 3 --seed 100 --temperature 0
-python -m scripts.calibrate --pair v53-seed100.json v54-seed100.json
+python -m scripts.calibrate --pair v54-seed100.json v55-seed100.json
 ```
 
 Il comando ricava lo score dalle righe originali e verifica impostazioni abbinate, 100 ID, ripetizioni complete e provider reale. Gli override di token o timeout devono coincidere in una coppia. Se entrambi usano i valori predefiniti questi fanno parte del protocollo della relativa edizione e il comando lo segnala. Ripeti su un seed separato per controllare che il divario regga su altre istanze.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Dataset v5.5
+
+- Rafforzate le 100 prove con reti decisionali fino a 72 scelte, vincoli fra mondi e conteggi esatti.
+- Aggiunte cinque famiglie eseguibili con istanze a scala crescente e verifica di valori, conteggi e testimoni.
+- Esteso il confronto dei report completi e `frontier` alla v5.5.
+
 ## Dataset v5.4
 
 - Rafforzate le 100 prove con quote condivise fra scenari, due forme indipendenti di errore di osservazione, scadenze delle revisioni e profili di audit alternativi.

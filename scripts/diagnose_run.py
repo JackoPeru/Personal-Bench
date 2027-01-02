@@ -109,9 +109,10 @@ def compare_pilot(baseline, candidate):
     valid_baselines = {
         "5.2-pilot": {"5.1"}, "5.2-pilot2": {"5.1"}, "5.2": {"5.1"}, "5.3": {"5.1", "5.2"},
         "5.4": {"5.1", "5.2", "5.3"},
+        "5.5": {"5.1", "5.2", "5.3", "5.4"},
     }
     if old["dataset_version"] not in valid_baselines.get(new["dataset_version"], set()):
-        raise ValueError("Expected an earlier baseline paired with a frontier run from v5.2 to v5.4")
+        raise ValueError("Expected an earlier baseline paired with a frontier run from v5.2 to v5.5")
     if old["synthetic"] is not False or new["synthetic"] is not False:
         raise ValueError("Pilot comparison requires real runs")
     before, after = [report["run"]["manifest"] for report in (baseline, candidate)]
