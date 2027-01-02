@@ -38,6 +38,7 @@ def test_duplicate_and_invalid_score_are_rejected():
 @pytest.mark.parametrize(("baseline_version", "candidate_version"), [
     ("5.1", "5.2-pilot"),
     ("5.2", "5.3"),
+    ("5.3", "5.4"),
 ])
 def test_pilot_does_not_count_truncated_attempts_as_model_errors(baseline_version, candidate_version):
     from copy import deepcopy

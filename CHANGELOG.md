@@ -1,5 +1,11 @@
 # Changelog
 
+## Dataset v5.4
+
+- Rafforzate le 100 prove con quote condivise fra scenari, due forme indipendenti di errore di osservazione, scadenze delle revisioni e profili di audit alternativi.
+- Aggiunte due famiglie eseguibili su abbinamenti non incrociati e percorsi con cambio di custodia.
+- Estesi i confronti completi e `frontier` per confrontare la v5.4 con le edizioni precedenti.
+
 ## Dataset v5.3
 
 - Rafforzate le 100 prove con scelte adattive dopo informazioni incomplete, dipendenze tra versioni, quorum soggetti a rollback e piani condivisi tra più scenari.

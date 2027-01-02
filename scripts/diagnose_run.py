@@ -108,9 +108,10 @@ def compare_pilot(baseline, candidate):
     old, new = diagnose(baseline), diagnose(candidate)
     valid_baselines = {
         "5.2-pilot": {"5.1"}, "5.2-pilot2": {"5.1"}, "5.2": {"5.1"}, "5.3": {"5.1", "5.2"},
+        "5.4": {"5.1", "5.2", "5.3"},
     }
     if old["dataset_version"] not in valid_baselines.get(new["dataset_version"], set()):
-        raise ValueError("Expected an earlier baseline paired with a v5.2 or v5.3 frontier run")
+        raise ValueError("Expected an earlier baseline paired with a frontier run from v5.2 to v5.4")
     if old["synthetic"] is not False or new["synthetic"] is not False:
         raise ValueError("Pilot comparison requires real runs")
     before, after = [report["run"]["manifest"] for report in (baseline, candidate)]
@@ -160,7 +161,7 @@ def compare_pilot(baseline, candidate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
-    parser.add_argument("--baseline", type=Path, help="Pair a frontier report with a v5.1 or v5.2 baseline")
+    parser.add_argument("--baseline", type=Path, help="Pair a frontier report with an earlier NOEMA baseline")
     args = parser.parse_args()
     try:
         report = json.loads(args.report.read_text(encoding="utf-8-sig"))

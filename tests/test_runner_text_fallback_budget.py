@@ -9,7 +9,7 @@ import pytest
 from backend.core.catalog import generate_catalog, reference_answer
 from backend.core.runner_runtime import BenchmarkRunner, _decode_tool_text, _completion_truncated, build_manifest
 from backend.providers.openai import Completion
-from benchmark.v53 import agentic
+from benchmark.v54 import agentic
 
 
 def _case(id_: str) -> dict:

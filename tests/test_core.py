@@ -30,7 +30,7 @@ def _mock_model():
 def test_dataset_manifest_matches_current_source():
     from backend.core.catalog import source_hashes
     saved = json.loads((Path(__file__).resolve().parents[1] / "benchmark" / "manifest.json").read_text("utf-8"))
-    assert saved["dataset_version"] == "5.3"
+    assert saved["dataset_version"] == "5.4"
     assert saved["sha256"] == catalog_hash(100)
     assert saved["grader_source_sha256"] == source_hashes()
 
@@ -42,7 +42,7 @@ def test_archived_v11_manifest_is_preserved_and_never_comparable_to_pilot():
     current = json.loads((root / "benchmark" / "manifest.json").read_text(encoding="utf-8"))
     assert old["dataset_version"] == "1.1"
     assert old["sha256"] == "c7604930fb94d2cec09558ee4bb14f0d8a822fcb38e473c4a4ffa9ac5a3594b0"
-    assert current["dataset_version"] == "5.3"
+    assert current["dataset_version"] == "5.4"
     assert old["sha256"] != current["sha256"]
     old_run = {"dataset_version": old["dataset_version"], "dataset_hash": old["sha256"]}
     new_run = {"dataset_version": current["dataset_version"], "dataset_hash": current["sha256"]}
@@ -97,7 +97,7 @@ def test_untrusted_deep_json_is_model_invalid_not_benchmark_error(test_id):
 
 def test_response_depth_count_ignores_quoted_json_delimiters_and_internal_grader_defects(monkeypatch):
     from backend.core.catalog import _json_output_limit_violation
-    from benchmark.v53 import reasoning
+    from benchmark.v54 import reasoning
 
     assert _json_output_limit_violation('{"message":"' + "[[{" * 700 + '"}') is None
     real_bug = lambda _case, _reply: (_ for _ in ()).throw(RecursionError("internal oracle recursion"))

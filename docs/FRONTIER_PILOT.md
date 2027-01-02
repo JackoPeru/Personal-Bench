@@ -1,16 +1,16 @@
-# Confronto preliminare NOEMA-100 v5.3
+# Confronto preliminare NOEMA-100 v5.4
 
-La suite `frontier` seleziona gli stessi 17 ID nelle sette categorie delle edizioni v5.1, v5.2 e v5.3. Nel report DeepSeek V4.1 Flash della v5.1 tutti questi ID avevano punteggio pieno.
+La suite `frontier` seleziona 17 ID nelle sette categorie. Gli stessi ID sono disponibili per il confronto con le edizioni precedenti. Nel report DeepSeek V4.1 Flash della v5.1 tutti e 17 avevano punteggio pieno.
 
-| ID | Prova nella v5.3 |
+| ID | Prova nella v5.4 |
 |---|---|
-| R01–R05, R09–R11 | Esperimenti adattivi su programmi impliciti, riserve condivise e sensibilità degli ottimi ai ricorsi. |
-| P01–P04 | Copertura esatta e sintesi con costi e vincoli che cambiano secondo i risultati di versioni precedenti. |
-| D08 | Quorum di revisione, voti in conflitto, vincoli sullo stato e rollback atomico. |
-| A03 | Certificazione e svolgimento di una politica sicura anche quando si inverte una lettura. |
-| L11 | Ricostruzione delle deleghe e degli alias in sei viste, con un piano comune sotto ricusazione. |
-| F05 | Identificazione da margini di sottogruppi incompleti con audit sostitutivi. |
-| I01 | Composizione dei lotti dei due turni comuni e dei tre rami dopo la rivelazione della politica. |
+| R01–R05, R09–R11 | Esperimenti adattivi su programmi impliciti, quote di attivazione comuni e squadre sovrapposte. |
+| P01–P04 | Abbinamenti non incrociati e percorsi con passaggio di custodia sotto modifiche e rollback. |
+| D08 | Quorum che cambiano con la scadenza delle revisioni e rollback sotto ricusazione. |
+| A03 | Politica sicura anche quando si inverte una lettura e un'altra manca. |
+| L11 | Deleghe e alias in sei viste, con un tetto di approvazioni per ogni posto. |
+| F05 | Identificazione da margini incompleti con più profili alternativi di audit. |
+| I01 | Composizione dei lotti dei due turni comuni e tre rami con chiusura e prenotazioni condivise. |
 
 ## Leggere il run precedente
 
@@ -27,7 +27,7 @@ Usa lo stesso checkpoint, endpoint, impostazioni di generazione e seed del run p
 ```bash
 noema run --model MODEL_UUID --suite frontier --seed 100 --repeats 1 --max-tokens 65536 --timeout 3600 --temperature 0 --reasoning-effort max --auto-compact
 noema report RUN_UUID --format json
-python -m scripts.diagnose_run report-v53-frontier.json --baseline report-v51.json
+python -m scripts.diagnose_run report-v54-frontier.json --baseline report-v51.json
 ```
 
 Verifica che il modello registrato abbia lo stesso contesto e protocollo strumenti. Il confronto usa le coppie per ID e ripetizione con un voto su entrambi i lati. Segnala a parte la copertura e le differenze nei fingerprint del runtime. Se sul server il provider, lo scorer o la sandbox hanno modifiche locali, conserva la stessa versione di ciascuno per isolare l'effetto del dataset. Un troncamento resta un tentativo senza voto.

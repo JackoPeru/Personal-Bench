@@ -16,7 +16,7 @@ from backend.core import runner_runtime
 from backend.core.catalog import generate_catalog
 from backend.core.resource_lock import resource_lease
 from backend.storage.db import Store
-from benchmark.v53 import agentic
+from benchmark.v54 import agentic
 
 
 @pytest.mark.parametrize("ids", [("A02", "A04", "A06")])

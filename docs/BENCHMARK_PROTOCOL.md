@@ -1,20 +1,20 @@
-# Protocollo NOEMA-100 Dataset v5.3
+# Protocollo NOEMA-100 Dataset v5.4
 
 ## Catalogo e isolamento degli oracoli
 
-La v5.3 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Tutti usano specifiche o istanze nuove. La versione e l'hash del dataset identificano una coorte di risultati.
+La v5.4 mantiene 100 ID: R01–R20, P01–P20, D01–D15, A01–A15, L01–L15, F01–F10 e I01–I05. Tutti usano specifiche o istanze nuove. La versione e l'hash del dataset identificano una coorte di risultati.
 
-| Categoria | Operazioni richieste dalla v5.3 |
+| Categoria | Operazioni richieste dalla v5.4 |
 |---|---|
-| Ragionamento | Progettare ispezioni adattive da dati corrotti, scegliere riserve comuni prima dei guasti, misurare la sensibilità degli ottimi ai ricorsi e pianificare quando osservazioni uguali nascondono scenari diversi. |
-| Programmazione | Comporre dieci famiglie di algoritmi con versioni immutabili. La soluzione di dominio decide come risolvere fusioni divergenti e quali modifiche possono entrare in vigore. Ogni prova ha otto input nascosti con sei interrogazioni per input. |
-| Debugging | Correggere il codice di dominio e il registro delle revisioni. Un voto può astenersi, un quorum di revisione inferiore può restare valido e una versione può annullare interamente le modifiche locali. Venti dossier nascosti sono divisi in quattro gruppi per prova. |
-| Agentic | Certificare una politica ottima e sicura in tutti i mondi, anche se una lettura osservata è invertita. Seguire poi le letture effettive e chiudere il registro. |
-| Contesto lungo | Seguire catene di alias alla data del trasferimento, risolvere le deleghe dei revisori alla data del voto e ricostruire sei viste. Per ogni data lo stesso piano deve funzionare sia con tutti i revisori sia dopo una ricusazione. |
-| Reliability | Ricostruire due tabelle congiunte per coorte da un margine aggregato e audit incrociati. In due pannelli verificare il numero di soluzioni, gli estremi e l'identificabilità, con punteggio Brier sui pannelli validi. |
-| Instruction following | Pianificare due turni comuni prima di tre scenari. Conservare rinvii, gruppi prenotati, dipendenze e liquidità tra turni, quindi ottimizzare sull'esito di tutti i rami. |
+| Ragionamento | Progettare ispezioni minimax con osservazioni falsate, distribuire attivazioni condivise fra guasti, scegliere squadre sovrapposte e minimizzare il rimpianto rispetto a scenari perfettamente noti. |
+| Programmazione | Arbitrare gruppi di modifiche concorrenti confrontando risultati di dominio, rispettare un tetto alle modifiche importate e annullare gli aggiornamenti respinti dal controllo finale. Due nuove famiglie riguardano coppie non incrociate e consegne con passaggio di custodia. Ogni prova contiene otto input nascosti. |
+| Debugging | Correggere il codice di dominio e conservare la cronologia necessaria a riattivare revisioni precedenti alla scadenza dei voti più recenti. Ogni commit deve reggere alla ricusazione separata di ogni firmatario indicato. Venti dossier nascosti sono divisi in quattro gruppi per prova. |
+| Agentic | Certificare e seguire una politica sicura e ottima con al massimo una risposta invertita e, indipendentemente, una lettura mancante. L'assenza di lettura costa risorse aggiuntive. |
+| Contesto lungo | Ricostruire alias e deleghe nel tempo, poi assegnare coppie di posti di approvazione entro capacità condivise fra pratiche. Scegliere una riparazione per ciascuna data che funzioni anche dopo ricusazione. |
+| Reliability | Ricostruire tabelle congiunte da margini aggregati. Contare l'unione degli esiti compatibili con profili di audit alternativi, verificare gli estremi e stimare l'identificabilità in due pannelli. |
+| Instruction following | Pianificare due turni comuni prima di tre scenari e coordinare la chiusura comune e i tetti di prenotazione fra continuazioni. |
 
-I limiti per prova sono riportati nel catalogo. Il limite di esecuzione per input nella sandbox è di 6 secondi per la programmazione e 8 secondi per il debugging. Gli esempi pubblici documentano il contratto. La sandbox isola ogni input valutato e conserva la risposta attesa sul processo host.
+Il limite di esecuzione per input nella sandbox è di 6 secondi per la programmazione e 8 secondi per il debugging. Gli esempi pubblici documentano il contratto. La sandbox isola ogni input valutato e conserva la risposta attesa sul processo host.
 
 Ogni caso include ID stabile, titolo, difficoltà, versione, seed, prompt, token budget, timeout, criteri/metadati e oracoli privati. La serializzazione pubblica usa un elenco esplicito di chiavi ammesse. Le prove di programmazione e debugging includono esempi pubblici e test nascosti. Le simulazioni agentiche verificano lo stato finale.
 
@@ -46,18 +46,18 @@ Un manifest per run registra snapshot modello, versione e hash dataset, seed, te
 
 Due run sono direttamente comparabili solo se coincidono versione/hash dataset, ID previsti, seed, ripetizioni, temperatura, token budget, timeout e protocollo strumenti, insieme alle condizioni pertinenti di engine, quantizzazione, hardware e finestra di contesto. Le varianti con condizioni diverse restano consultabili e affiancabili, ma il confronto indica `comparable=false`. Il benchmark non equipara automaticamente il tool calling nativo al protocollo JSON.
 
-## Calibrazione v5.3
+## Calibrazione v5.4
 
-Il report DeepSeek V4.1 Flash sulla v5.1 ha registrato 98,3138 sui 93 tentativi valutati. Sette prove di ragionamento si sono interrotte al limite di token. Il risultato diagnostico su tutte le 100 prove era 91,4318. La v5.3 introduce nuovi vincoli e controlli sugli errori anche nelle categorie con copertura completa.
+Il report DeepSeek V4.1 Flash sulla v5.1 ha registrato 98,3138 sui 93 tentativi valutati. Sette prove di ragionamento si sono interrotte al limite di token. Il risultato diagnostico su tutte le 100 prove era 91,4318. La v5.4 aggiunge vincoli verificabili e misura l'effetto delle strategie che ignorano i collegamenti fra scenari.
 
-L'obiettivo empirico è osservare il 40–45% per sistemi al 90–95% sulla v4 o almeno al 90% sulla v5.1 o v5.2. Usa lo stesso modello, endpoint, quantizzazione, hardware, finestra di contesto, immagine Docker e protocollo strumenti nei due checkout.
+L'obiettivo empirico è osservare il 40–45% per sistemi al 90–95% sulla v4 o almeno al 90% sulla v5.1, v5.2 o v5.3. Usa lo stesso modello, endpoint, quantizzazione, hardware, finestra di contesto, immagine Docker e protocollo strumenti nei due checkout.
 
 ```bash
 noema run --model MODEL_UUID --suite full --repeats 3 --seed 100 --temperature 0
-python -m scripts.calibrate --pair v52-seed100.json v53-seed100.json
+python -m scripts.calibrate --pair v53-seed100.json v54-seed100.json
 ```
 
-Il comando ricava lo score dalle righe originali e verifica impostazioni abbinate, 100 ID, ripetizioni complete e provider reale. Mostra il divario complessivo e per categoria. Gli override di token o timeout devono coincidere in una coppia. Se entrambi usano i valori predefiniti questi fanno parte del protocollo della relativa edizione e il comando lo segnala. Ripeti su un seed separato per controllare che il divario regga su altre istanze.
+Il comando ricava lo score dalle righe originali e verifica impostazioni abbinate, 100 ID, ripetizioni complete e provider reale. Gli override di token o timeout devono coincidere in una coppia. Se entrambi usano i valori predefiniti questi fanno parte del protocollo della relativa edizione e il comando lo segnala. Ripeti su un seed separato per controllare che il divario regga su altre istanze.
 
 I riferimenti e i mutanti misurano il comportamento dei verificatori. La fascia empirica si misura sui modelli reali. Con copertura parziale, `scripts.diagnose_run` mostra la copertura e il confronto sui soli risultati abbinati della suite `frontier`. [Procedura per gli stessi 17 ID](FRONTIER_PILOT.md)
 

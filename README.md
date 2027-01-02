@@ -2,11 +2,11 @@
 
 **Private AI Intelligence & Performance Benchmark**. Applicazione locale per valutare e confrontare modelli LLM tramite 100 prove originali, verificatori deterministici, scenari agentici simulati e misurazioni delle prestazioni separate.
 
-**NOEMA-100 v5.3** aumenta la difficoltà delle 100 prove in tutte e sette le categorie. Un modello deve gestire letture errate, piani con decisioni condivise, revisioni con quorum e programmi in cui un risultato esatto determina la versione successiva. [Protocollo](docs/BENCHMARK_PROTOCOL.md) · [Manifest v5.3](benchmark/manifests/noema-v5.3-seed100.json)
+**NOEMA-100 v5.4** aggiorna le 100 prove nelle sette categorie. Le strategie devono reggere a errori e letture mancanti, i programmi devono arbitrare modifiche concorrenti e i pianificatori devono rispettare vincoli che collegano scenari alternativi. [Protocollo](docs/BENCHMARK_PROTOCOL.md) · [Manifest v5.4](benchmark/manifests/noema-v5.4-seed100.json)
 
-`--suite full` esegue tutte le prove. `--suite frontier` seleziona 17 ID in tutte le categorie per un confronto preliminare con la v5.2 o la v5.1. La fascia 40–45% resta un obiettivo empirico e richiede run reali abbinati con copertura completa. [Confronto dei report](docs/FRONTIER_PILOT.md)
+`--suite full` esegue tutte le prove. `--suite frontier` seleziona 17 ID in tutte le categorie per un confronto preliminare con le edizioni precedenti. La fascia 40–45% è un obiettivo empirico da misurare su run reali abbinati con copertura completa. [Confronto dei report](docs/FRONTIER_PILOT.md)
 
-Le edizioni precedenti sono disponibili ai commit `6115424` (v4), `47c183d` (v5.0), `8088063` (v5.1) e `3977296` (v5.2). [Manifest storici](benchmark/manifests/)
+Le edizioni precedenti sono disponibili ai commit `6115424` (v4), `47c183d` (v5.0), `8088063` (v5.1), `3977296` (v5.2) e `2cd6ebf` (v5.3). [Manifest storici](benchmark/manifests/)
 
 Il software mantiene versione `0.1.0`. La valutazione è locale. Un endpoint modello remoto, se configurato, può ricevere i prompt del benchmark.
 
